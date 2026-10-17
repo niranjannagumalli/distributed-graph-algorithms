@@ -1,0 +1,199 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,left=16mm,right=16mm,top=12mm,bottom=12mm]{geometry}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{color}
+\usepackage{colortbl}
+\usepackage{amsmath,amssymb}
+
+% Highly readable vector font (Latin Modern Sans-Serif)
+% To switch to classic serif, simply comment out the \renewcommand line below.
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Color palette
+\definecolor{primary}{RGB}{15, 45, 90}
+\definecolor{secondary}{RGB}{40, 75, 125}
+\definecolor{headerbg}{RGB}{236, 242, 250}
+\definecolor{rulecolor}{RGB}{170, 190, 215}
+
+% Section styling
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}%
+  {-2.0ex \@plus -0.4ex \@minus -0.2ex}%
+  {0.9ex \@plus 0.2ex}%
+  {\normalfont\large\bfseries\color{primary}}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}%
+  {-1.5ex \@plus -0.3ex \@minus -0.2ex}%
+  {0.6ex \@plus 0.2ex}%
+  {\normalfont\normalsize\bfseries\color{secondary}}}
+\makeatother
+
+% Compact list environments
+\newenvironment{tightitemize}[1][3pt]{%
+  \begin{itemize}%
+  \setlength{\itemsep}{#1}%
+  \setlength{\parskip}{0pt}%
+  \setlength{\parsep}{0pt}%
+  \setlength{\topsep}{2.5pt}%
+  \setlength{\partopsep}{0pt}%
+  \setlength{\leftmargin}{16pt}%
+}{%
+  \end{itemize}%
+}
+
+\newenvironment{tightenumerate}[1][3pt]{%
+  \begin{enumerate}%
+  \setlength{\itemsep}{#1}%
+  \setlength{\parskip}{0pt}%
+  \setlength{\parsep}{0pt}%
+  \setlength{\topsep}{2.5pt}%
+  \setlength{\partopsep}{0pt}%
+  \setlength{\leftmargin}{16pt}%
+}{%
+  \end{enumerate}%
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.5pt}
+
+\begin{document}
+
+% Title Header Block
+{\centering
+  {\LARGE \textbf{\color{primary}Distributed Connected Components and}}\\[2.5pt]
+  {\LARGE \textbf{\color{primary}Minimum Spanning Forest on Ray and Erlang/OTP}}\\[5pt]
+  {\normalsize \textsc{System Architecture \& Experimental Design Proposal}}\\[6pt]
+  {\color{rulecolor}\rule{\textwidth}{1.2pt}}\par
+}
+\vspace{3pt}
+
+\section{Project Description}
+We will build two distributed graph algorithms twice: once on Ray (Python) and once on Erlang/OTP. Then we will compare the four implementations on the same input graphs.
+
+\begin{tightitemize}[3.5pt]
+  \item \textbf{Connected components (CC)} by iterative min-label propagation. Each vertex repeatedly takes the smallest label among itself and its neighbours until no label changes.
+  \item \textbf{Minimum spanning forest (MSF)} by Bor\r{u}vka's algorithm. Each component picks its cheapest outgoing edge, components merge along those edges, and this repeats until no outgoing edges remain. That takes $\mathcal{O}(\log V)$ phases.
+\end{tightitemize}
+
+Both algorithms follow the Bulk Synchronous Parallel (BSP) model used by Google's Pregel. The graph is split into partitions, and each worker owns one partition. A round works like this:
+
+\begin{tightenumerate}[3pt]
+  \item Each worker computes on its local vertices.
+  \item Each worker sends one batched message per destination worker, carrying updates for boundary vertices.
+  \item All workers wait at a synchronization barrier.
+  \item A coordinator checks for termination. The run ends only when no worker has pending changes and no messages are still in flight.
+\end{tightenumerate}
+
+Ray and Erlang both use actors but are built very differently. Ray uses a central scheduler and a shared object store. Erlang uses isolated lightweight processes that communicate only through mailbox messages. Running the same algorithms on both lets us see how each runtime affects performance, communication cost and resilience to slow workers.
+
+\vspace{3pt}
+\section{Goals}
+\begin{tightenumerate}[5pt]
+  \item \textbf{Correctness.} Both algorithms on both runtimes must match a sequential reference exactly on every test graph:
+  \begin{tightitemize}[2pt]
+    \item CC is checked by comparing canonical labels, where each component is labelled by its smallest vertex ID.
+    \item MSF is checked by comparing total weight and edge set. Ties are broken deterministically on the tuple $(\text{weight},\, \min(u, v),\, \max(u, v))$.
+  \end{tightitemize}
+
+  \item \textbf{Distribution mechanics.} Implement four pieces explicitly and keep them comparable across the two runtimes:
+  \begin{tightitemize}[2pt]
+    \item partitioning of the graph across workers
+    \item batched exchange of boundary updates
+    \item round coordination with a barrier
+    \item termination detection that accounts for messages still in flight
+  \end{tightitemize}
+
+  \item \textbf{Fair comparison.} Measure runtime, communication volume and load balance the same way in both runtimes:
+  \begin{tightitemize}[2pt]
+    \item Runtime is measured with partitioning time kept separate.
+    \item Communication volume is counted in application-level messages and bytes.
+    \item Load balance is the per-worker compute time and the max/mean ratio.
+  \end{tightitemize}
+
+  \item \textbf{Scaling and stress.} Measure behaviour as graph size grows, on skewed-degree and disconnected graphs, and with a deliberately delayed worker.
+\end{tightenumerate}
+
+\newpage
+
+\section{Tools and Technologies}
+One Python toolchain generates graphs, checks correctness and analyses results. Both distributed implementations read the same graph files and write metrics in one shared format.
+
+\vspace{2pt}
+{\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|p{3.3cm}|p{4.7cm}|X|}
+\hline
+\rowcolor{headerbg}
+\textbf{Component} & \textbf{Technology} & \textbf{Role} \\
+\hline
+Ray implementation & Python 3.11, Ray Core (actors, object store) & One actor per partition plus a coordinator actor that runs the rounds \\
+\hline
+Erlang implementation & Erlang/OTP 26+, gen\_server, supervisors, rebar3 & One process per partition plus a coordinator process; can run multi-node with distributed Erlang \\
+\hline
+Graph generator & Python, NumPy (seeded RNG) & Erd\H{o}s--R\'enyi graphs (uniform degrees), R-MAT / Barab\'asi--Albert graphs (skewed degrees), and disjoint unions of these (disconnected graphs), all with random edge weights \\
+\hline
+Graph format & Plain-text weighted edge list & Language-neutral, so both runtimes read the same input \\
+\hline
+Sequential reference & Python: union-find for CC, Kruskal for MSF (cross-checked with NetworkX) & Correctness oracle \\
+\hline
+Metrics and analysis & JSON-lines metrics, pandas, matplotlib & Runtime, message and byte counts, per-worker load, plots \\
+\hline
+Testing & A custom testing suite, EUnit / Common Test & Unit tests plus end-to-end comparison against the reference \\
+\hline
+Engineering & Git, GitHub, Makefile-driven experiment scripts & Reproducible runs from a fixed seed \\
+\hline
+\end{tabularx}
+}
+
+\vspace{2pt}
+\section{Special System Requirements}
+Development and small-scale runs (up to about $10^5$ vertices) will use team laptops. Experiments at scale will need the institute compute cluster (RCE). The request is as follows:
+
+\begin{tightitemize}[2pt]
+  \item \textbf{Nodes:} 2--4 nodes, each with 16+ cores and 32--64 GB RAM. This lets us run a multi-node Ray cluster and distributed Erlang across real machine boundaries, not just processes on one host.
+  \item \textbf{Graph sizes:} up to about $10^7$ edges. The largest edge lists will be roughly 0.5--1 GB on disk, so we need about 20 GB of shared scratch storage.
+  \item \textbf{Software:} user-level installs of Ray (via pip or conda) and Erlang/OTP (via kerl or asdf). Open ports between nodes for the Ray head node and for Erlang's epmd and distribution.
+  \item \textbf{Delayed-worker experiments:} the straggler is injected in software (a configurable sleep per round on one worker), so no special hardware is needed. Exclusive node allocation is preferred so that timings are not skewed by other jobs.
+\end{tightitemize}
+
+\vspace{2pt}
+\section{Expected Outcomes}
+
+\textbf{Deliverables}
+\begin{tightitemize}[2pt]
+  \item Four working implementations: CC and MSF, each on Ray and on Erlang/OTP.
+  \item A seeded graph generator and a sequential reference, with a test suite showing exact agreement on every graph family and size.
+  \item A reproducible benchmark toolkit, where one command runs a full experiment, and a final report with plots.
+\end{tightitemize}
+
+\vspace{3pt}
+\textbf{Measurements and expected findings}
+
+\vspace{2pt}
+{\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|p{3.3cm}|p{4.7cm}|X|}
+\hline
+\rowcolor{headerbg}
+\textbf{Experiment} & \textbf{What we measure} & \textbf{Expected result} \\
+\hline
+Increasing graph size ($10^3$ to $10^7$ edges) & Runtime (partitioning reported separately), number of rounds & CC rounds grow with graph diameter; Bor\r{u}vka needs $\mathcal{O}(\log V)$ phases \\
+\hline
+Skewed-degree graphs & Per-worker compute time and messages, max/mean ratio & Hash partitioning leaves workers that own high-degree vertices doing more work and setting the pace \\
+\hline
+Disconnected graphs & Correctness, rounds to finish & Many small components finish fast; the largest component sets the round count \\
+\hline
+Ray vs Erlang & Runtime, messages and bytes per round & Erlang has lower per-message overhead for small batched messages; Ray is ahead on bulk numeric work \\
+\hline
+Delayed worker & Slowdown relative to the injected delay & Because of the barrier, the straggler's delay is added to every round \\
+\hline
+\end{tabularx}
+}
+
+\vspace{5pt}
+The main result will be a comparison, backed by these numbers, of how the two actor runtimes handle partitioning, synchronization and termination detection for iterative graph algorithms.
+
+\end{document}
