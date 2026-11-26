@@ -50,7 +50,7 @@
       </div>
       <div>
         <svg class="fig" id="fig-problem"></svg>
-        <p class="muted" style="font-size:19px;margin-top:6px">The running example: 8 vertices and 8 edges. The thick coloured edges are the MSF (weight 16). Vertex 7 is isolated, so the answer is a forest of 2 trees.</p>
+        <p class="muted" style="font-size:19px;margin-top:6px">The running example: 8 vertices and 8 edges. The thick coloured edges are the MSF (weight 16). Vertex 2 is isolated, so the answer is a forest of 2 trees.</p>
         <div class="cols" style="gap:16px;margin-top:8px">
           <div class="card" style="padding:14px 18px"><h3 style="font-size:21px">Setting 1 · sequential</h3><p style="font-size:18px">The whole graph sits in one memory and one process runs the algorithm.</p></div>
           <div class="card" style="padding:14px 18px"><h3 style="font-size:21px">Setting 2 · distributed</h3><p style="font-size:18px"><span class="math">p</span> workers, each owning <span class="math">⌈V/p⌉</span> vertices. They communicate only by messages, in BSP supersteps.</p></div>
@@ -127,7 +127,7 @@
     <div class="cols-60" style="grid-template-columns: 1.15fr 1fr">
       <div>
         <svg class="fig" id="fig-repr"></svg>
-        <p class="muted" style="font-size:18px;margin-top:6px">Block partition with <span class="math">p = 2</span>: <span class="math">owner(v) = ⌊v / ⌈V/p⌉⌋</span>, so W0 owns {0,1,2,3} and W1 owns {4,5,6,7}. Dashed edges are <b>cut edges</b>: their endpoints live on different workers.</p>
+        <p class="muted" style="font-size:18px;margin-top:6px">Block partition with <span class="math">p = 3</span>: <span class="math">owner(v) = ⌊v / ⌈V/p⌉⌋</span> with ⌈8/3⌉ = 3, so W0 owns {0,1,2}, W1 owns {3,4,5} and W2 owns the remainder {6,7}. Dashed edges are <b>cut edges</b>: their endpoints live on different workers.</p>
       </div>
       <div style="font-size:19px">
         <h3>Sequential</h3>
@@ -181,8 +181,8 @@
 <!-- ═══════════════ 6c. Dry run — distributed ═══════════════ -->
 <section data-viz="dist">
   <div class="frame">
-    <div class="kicker">6 · Detailed dry run · setting 2: distributed, p = 2, V/p = 4</div>
-    <h2 style="font-size:34px;margin-bottom:12px">Same graph, now as 2 workers exchanging messages</h2>
+    <div class="kicker">6 · Detailed dry run · setting 2: distributed, p = 3, ⌈V/p⌉ = 3</div>
+    <h2 style="font-size:34px;margin-bottom:12px">Same graph, now as 3 workers exchanging messages</h2>
     <div class="viz-host"></div>
   </div>
 </section>

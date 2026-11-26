@@ -62,7 +62,10 @@ function checkGraph(g, p, scheme, tag) {
   ok(ref.length === 6, 'EXAMPLE should have 6 MSF edges (8 vertices − 2 components)');
   ok(seq[seq.length - 1].phase - 1 === 2, 'EXAMPLE should need 2 merging phases');
   const jumps = d.steps.filter((s) => s.title.includes('pointer jumping'));
-  ok(jumps.some((s) => s.why.includes('2: 5 → 1')), 'EXAMPLE phase 1 should jump 2: 5 → 1');
+  ok(jumps.some((s) => s.why.includes('5: 4 → 1')), 'EXAMPLE phase 1 should jump 5: 4 → 1');
+  ok(g.p === 3 && d.workers.every((w) => w.owned.length >= 2), 'EXAMPLE should use 3 workers');
+  const pairs = new Set(d.steps.flatMap((s) => s.messages.filter((m) => !m.local).map((m) => [m.from, m.to].sort().join('-'))));
+  ok(pairs.has('0-1') && pairs.has('1-2') && pairs.has('0-2'), 'EXAMPLE: every worker pair should exchange messages');
   ok(seq.some((s) => s.why.includes('tie')), 'EXAMPLE should show a tie-break');
   console.log(`EXAMPLE: MSF weight ${C.weightOf(g, ref)}, ${seq.length} sequential steps, ${d.steps.length} distributed steps`);
 }

@@ -519,27 +519,29 @@
 
   /*
    * Main worked example — deliberately small (8 vertices, 8 edges).
-   * p = 2, block partition → W0 owns {0,1,2,3}, W1 owns {4,5,6,7}.
-   *  - vertex 7 is isolated → the answer is a spanning *forest*
-   *  - vertex 2 sees a tie: 2–5 and 2–6 both weigh 3; (3,2,5) ≺ (3,2,6) picks 2–5
-   *  - phase 1 creates the chain 2 → 5 → 1, which pointer jumping shortcuts
+   * p = 3, block partition, ⌈8/3⌉ = 3 per worker → W0 = {0,1,2}, W1 = {3,4,5}, W2 = {6,7}.
+   *  - vertex 2 is isolated → the answer is a spanning *forest*
+   *  - vertex 5 sees a tie: 4–5 and 5–7 both weigh 3; (3,4,5) ≺ (3,5,7) picks 4–5
+   *  - phase 1 creates the chain 5 → 4 → 1, which pointer jumping shortcuts
    *  - two merging phases, then a phase that finds nothing and halts
-   * MSF: 0–4, 1–5, 3–6, 2–5, 2–6, 4–5   (weight 16)
+   *  - all three worker pairs exchange messages (W0↔W1, W1↔W2, W0↔W2)
+   * MSF: 0–3, 1–4, 6–7, 4–5, 5–7, 0–4   (weight 16)
    */
   const EXAMPLE = (function () {
     const g = makeGraph(8, [
-      [0, 4, 1], [1, 5, 2], [3, 6, 2], [2, 5, 3], [2, 6, 3], [4, 5, 5], [0, 1, 6], [0, 3, 7],
+      [0, 3, 1], [1, 4, 2], [6, 7, 2], [4, 5, 3], [5, 7, 3], [0, 4, 5], [1, 3, 6], [5, 6, 7],
     ]);
     g.name = 'Small example (8 vertices)';
     g.pos = {
-      0: [300, 90], 1: [300, 210], 2: [300, 330], 3: [130, 420],
-      4: [660, 90], 5: [660, 210], 6: [660, 380], 7: [850, 440],
+      0: [200, 90], 1: [200, 330], 2: [90, 430],
+      3: [400, 210], 4: [580, 210], 5: [580, 420],
+      6: [770, 100], 7: [870, 330],
     };
     g.distPos = g.pos;
     g.view = [0, 0, 960, 500];
     g.distView = [0, 0, 960, 500];
-    g.p = 2;
-    g.labelT = { '0-3': 0.45 };
+    g.p = 3;
+    g.labelT = { '0-4': 0.62, '1-4': 0.62, '5-6': 0.45 };
     return g;
   })();
 

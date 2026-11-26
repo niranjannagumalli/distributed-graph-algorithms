@@ -79,10 +79,14 @@
     let pos;
     if (given) {
       pos = given;
+      const allY = Object.values(pos).map((q) => q[1]);
+      const top = Math.min(...allY) - 72, bot = Math.max(...allY) + 48;
       for (let i = 0; i < p; i++) {
         const vs = Object.keys(pos).map(Number).filter((v) => own[v] === i);
-        const xs = vs.map((v) => pos[v][0]), ys = vs.map((v) => pos[v][1]);
-        boxes.push({ x: Math.min(...xs) - 70, y: Math.min(...ys) - 70, w: Math.max(...xs) - Math.min(...xs) + 140, h: Math.max(...ys) - Math.min(...ys) + 120 });
+        const xs = vs.map((v) => pos[v][0]);
+        const x0 = Math.min(...xs) - 70, x1 = Math.max(...xs) + 70;
+        const w = Math.max(x1 - x0, 210);
+        boxes.push({ x: x0 + (x1 - x0 - w) / 2, y: top, w, h: bot - top });
       }
     } else {
       pos = {};
