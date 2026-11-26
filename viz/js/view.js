@@ -153,6 +153,7 @@
         if (opts.own && opts.own[e.u] !== opts.own[e.v]) line.classList.add('cut');
         const t = (g.labelT && g.labelT[`${e.u}-${e.v}`]) || 0.5;
         const mx = x1 + (x2 - x1) * t, my = y1 + (y2 - y1) * t;
+        if (opts.noWeights) return { line, wg: null };
         const wg = svgEl('g', { class: 'wlabel', transform: `translate(${mx},${my})` }, this.L.weights);
         const txt = String(e.w);
         svgEl('rect', { x: -12 - 5 * (txt.length - 1), y: -13, width: 24 + 10 * (txt.length - 1), height: 26, rx: 7 }, wg);
@@ -196,15 +197,17 @@
         if (reject.has(e.id)) cls.push('reject');
         line.setAttribute('class', cls.join(' '));
         line.style.stroke = inF.has(e.id) ? compColor(lu) : '';
-        wg.setAttribute('class', 'wlabel' + (scan.has(e.id) || added.has(e.id) || reject.has(e.id) ? ' hot' : '') +
+        if (wg) wg.setAttribute('class', 'wlabel' + (scan.has(e.id) || added.has(e.id) || reject.has(e.id) ? ' hot' : '') +
           (!inF.has(e.id) && lu === lv ? ' dim' : '') + (cheap.has(e.id) || cand.has(e.id) || moe.has(e.id) ? ' cand' : ''));
       });
       const focusV = set(s.focusV);
       for (let v = 0; v < g.n; v++) {
         const el = this.vertEls[v];
         el.c.style.fill = compColor(s.label[v]);
-        el.tag.textContent = `ℓ${s.label[v]}`;
-        el.tag.style.fill = compColor(s.label[v]);
+        const pend = s.pending && s.pending[v] != null && s.pending[v] !== s.label[v] ? s.pending[v] : null;
+        el.tag.textContent = pend != null ? `ℓ${s.label[v]}→${pend}` : `ℓ${s.label[v]}`;
+        el.tag.style.fill = compColor(pend != null ? pend : s.label[v]);
+        el.c.style.stroke = pend != null ? compColor(pend) : '';
         let cls = 'vert';
         if (focusV.has(v)) cls += ' focus';
         if (s.focusW != null && this.o.own && this.o.own[v] !== s.focusW) cls += ' dimv';
@@ -317,35 +320,41 @@
       this.cfg = cfg;
       const g = cfg.g;
       this.root.innerHTML = '';
-      this.root.classList.add('viz', 'viz-' + cfg.mode);
+      [...this.root.classList].filter((c) => c.startsWith('viz-') && c !== 'viz-host').forEach((c) => this.root.classList.remove(c));
+      const cc = cfg.mode === 'ccseq' || cfg.mode === 'ccdist';
+      const distLike = cfg.mode === 'dist' || cfg.mode === 'ccdist';
+      this.root.classList.add('viz', 'viz-' + cfg.mode, distLike ? 'viz-dist' : 'viz-single');
       let code, gv, steps, layout;
       const main = h('div', 'viz-main', null, this.root);
       const left = h('div', 'viz-left', null, main);
       const right = h('div', 'viz-right', null, main);
       const svg = svgEl('svg', {}, left);
 
-      if (cfg.mode === 'dist') {
-        const d = C.distTrace(g, cfg.p, cfg.scheme);
+      if (distLike) {
+        const d = cfg.mode === 'ccdist' ? C.ccDistTrace(g, cfg.p, cfg.scheme) : C.distTrace(g, cfg.p, cfg.scheme);
         steps = d.steps;
         const useGiven = g.distPos && g.p === cfg.p && cfg.scheme === 'block';
         layout = distLayout(g, d.own, cfg.p, 960, useGiven ? g.distPos : null);
-        gv = new GraphView(svg, g, { pos: layout.pos, view: [0, 0, 960, layout.height], own: d.own, boxes: layout.boxes, small: !useGiven });
-        code = C.DIST_CODE;
+        gv = new GraphView(svg, g, { pos: layout.pos, view: [0, 0, 960, layout.height], own: d.own, boxes: layout.boxes, small: !useGiven, noWeights: cc });
+        code = cc ? C.CC_DIST_CODE : C.DIST_CODE;
         this.dist = d;
       } else {
-        steps = cfg.mode === 'seq' ? C.seqTrace(g) : C.coarseTrace(g);
+        steps = cfg.mode === 'seq' ? C.seqTrace(g) : cfg.mode === 'ccseq' ? C.ccSeqTrace(g) : C.coarseTrace(g);
         const pos = g.pos || forceLayout(g, 960, 520, cfg.seed);
         const view = g.view || [0, 0, 960, 520];
-        gv = new GraphView(svg, g, { pos, view, small: !g.pos });
+        gv = new GraphView(svg, g, { pos, view, small: !g.pos, noWeights: cc });
         layout = { pos, view };
-        code = C.SEQ_CODE;
+        code = cc ? C.CC_SEQ_CODE : C.SEQ_CODE;
       }
       this.steps = steps; this.gv = gv; this.layout = layout;
 
       // legend
       const legend = h('div', 'legend', null, left);
-      const items = [['scan', 'being examined'], ['cand', cfg.mode === 'dist' ? 'candidate / MOE' : 'cheapest so far (MOE)'], ['tree', 'in F'], ['internal', 'internal (ignored)']];
-      if (cfg.mode === 'dist') items.push(['cut', 'cut edge (crosses workers)']);
+      const items = cc
+        ? [['scan', 'neighbour labels being read'], ['plain', 'endpoints disagree'], ['internal', 'endpoints already agree']]
+        : [['scan', 'being examined'], ['cand', cfg.mode === 'dist' ? 'candidate / MOE' : 'cheapest so far (MOE)'], ['tree', 'in F'], ['internal', 'internal (ignored)']];
+      if (distLike) items.push(['cut', 'cut edge (crosses workers)']);
+      if (cc) items.push(['ring', 'ring = new label, applied when the round ends']);
       if (cfg.mode === 'seq') items.push(['reject', 'duplicate pick']);
       for (const [k, t] of items) h('span', 'lg lg-' + k, `<i></i>${t}`, legend);
 
@@ -366,7 +375,7 @@
         this.superSvg = svgEl('svg', { class: 'super' }, right);
       }
       this.whyEl = h('div', 'why', null, right);
-      this.coordEl = cfg.mode === 'dist' ? h('div', 'coord', null, right) : null;
+      this.coordEl = distLike ? h('div', 'coord', null, right) : null;
 
       // controls
       const ctr = h('div', 'viz-controls', null, this.root);
@@ -397,9 +406,14 @@
       this.range.value = i;
       this.counter.textContent = `step ${i + 1} / ${this.steps.length}`;
       const m = this.cfg.mode;
+      const labels = C.groups(s.label).length;
       this.badge.innerHTML = m === 'dist'
         ? `<span>phase ${s.phase}</span><span>superstep ${s.superstep}</span><span>net msgs ${s.totals.msgs}</span>`
-        : `<span>phase ${s.phase || 0}</span><span>|F| = ${s.F.length}</span><span>w(F) = ${C.weightOf(this.cfg.g, s.F)}</span>`;
+        : m === 'ccdist'
+          ? `<span>round ${s.round}</span><span>superstep ${s.superstep}</span><span>net msgs ${s.totals.msgs}</span><span>labels ${labels}</span>`
+          : m === 'ccseq'
+            ? `<span>round ${s.round}</span><span>changed ${s.changed}</span><span>labels ${labels}</span>`
+            : `<span>phase ${s.phase || 0}</span><span>|F| = ${s.F.length}</span><span>w(F) = ${C.weightOf(this.cfg.g, s.F)}</span>`;
       if (s.done) this.badge.innerHTML += '<span class="ok">done</span>';
       this.renderState(s);
       if (this.superSvg) drawSuper(this.superSvg, this.cfg.g, this.layout.pos, this.layout.view, s);
@@ -409,14 +423,26 @@
     renderState(s) {
       const g = this.cfg.g, E = g.edges;
       const fe = (id) => `${E[id].u}–${E[id].v}<small>(${E[id].w})</small>`;
-      if (this.cfg.mode === 'dist') {
+      if (this.cfg.mode === 'ccseq') {
+        const n = g.n;
+        let html = '<table class="cc-table"><thead><tr><th>v</th>' + Array.from({ length: n }, (_, v) => `<th>${v}</th>`).join('') + '</tr></thead><tbody>';
+        html += '<tr><th>label[v]</th>' + s.label.map((l) => `<td><span class="dot" style="background:${compColor(l)}"></span>${l}</td>`).join('') + '</tr>';
+        html += '<tr><th>new[v]</th>' + s.label.map((l, v) => {
+          const pv = s.pending ? s.pending[v] : null;
+          return `<td>${pv == null ? '·' : pv < l ? `<b class="chg">${pv}</b>` : pv}</td>`;
+        }).join('') + '</tr></tbody></table>';
+        html += `<div class="fline">${C.groups(s.label).map(([c, vs]) => `ℓ${c}: {${vs.join(', ')}}`).join('   ')}</div>`;
+        this.stateEl.innerHTML = html;
+        return;
+      }
+      if (this.cfg.mode === 'dist' || this.cfg.mode === 'ccdist') {
         const t = s.table;
         let html = '<table><thead><tr><th></th>' + t.cols.map((c) => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
         for (const [name, cells] of t.rows) html += `<tr><th>${name}</th>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
         html += '</tbody></table>';
         const net = (s.messages || []).filter((m) => !m.local);
         if (net.length) html += '<div class="msgs">' + net.map((m) => `<div><b>W${m.from}→W${m.to}</b> <span class="kind">${m.kind}</span> [${m.items.map(esc).join(', ')}]</div>`).join('') + '</div>';
-        html += `<div class="fline">F = {${s.F.map(fe).join(', ')}}</div>`;
+        if (this.cfg.mode === 'dist') html += `<div class="fline">F = {${s.F.map(fe).join(', ')}}</div>`;
         this.stateEl.innerHTML = html;
         return;
       }

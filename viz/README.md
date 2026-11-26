@@ -1,15 +1,15 @@
-# Borůvka's algorithm: interactive lecture
+# Connected components and Borůvka's MSF: interactive lecture
 
-An offline slide deck (Reveal.js + SVG) that explains Borůvka's algorithm for the
-**minimum spanning forest** in the two settings this project uses:
+An offline slide deck (Reveal.js + SVG) that explains the two algorithms this project
+implements, each in the two settings the project uses:
 
-1. **Sequential (naive):** one process holds the whole graph and uses union-find.
-2. **Distributed (BSP / Pregel style):** the graph is split over `p` workers, and each
-   worker owns `⌈V/p⌉` vertices. Workers exchange batched messages between barriers,
-   and a coordinator detects termination.
+| | Sequential (one process) | Distributed (BSP, `p` workers, `⌈V/p⌉` vertices each) |
+| --- | --- | --- |
+| **Connected components** | synchronous min-label propagation | same rounds; workers exchange only changed boundary labels |
+| **Minimum spanning forest** | Borůvka with union-find | candidates → owner reduce → break 2-cycles → pointer jumping → relabel broadcast |
 
-Everything you see in the visualisations is computed by the real algorithm in
-`js/core.js`. The same file is checked against Kruskal by `test/verify.js`.
+Everything in the visualisations is computed by the real algorithms in `js/core.js`.
+`test/verify.js` checks them against union-find (CC) and Kruskal (MSF).
 
 ## Run it
 
@@ -34,31 +34,23 @@ python3 -m http.server 8000 -d viz
 | Visualisation | `Shift`+`Space` | play / pause |
 | Visualisation | buttons | Reset, Previous, Play/Pause, Next, scrub bar, speed |
 
-Deep links: `index.html?step=12#/8` opens every visualisation at step 12, and
-`index.html?pgmode=dist&pgpreset=random&pgp=3&pgseed=7#/15` opens the playground
-with that setup.
+Deep links: `index.html?step=12#/4` opens every visualisation at step 12.
+`index.html?pgmode=ccdist&pgpreset=random&pgp=4&pgseed=7#/16` opens the playground with
+that setup. The modes are `ccseq`, `ccdist`, `coarse`, `seq` and `dist`.
 
 ## What is in the deck
 
-| # | Slide | Notes |
-| --- | --- | --- |
-| 1 | Problem statement | MSF definition, tie-break `(w, min(u,v), max(u,v))`, the two settings |
-| 2 | Intuition | cut property, Borůvka compared with Prim and Kruskal |
-| 3 | Important observations | six facts the algorithm relies on |
-| 4 | Graph representation | edge list + union-find, and the per-worker adjacency + ghost labels |
-| 5 | Step-by-step execution | phase-level animation with the contracted graph |
-| 6 | Detailed dry run | **sequential**: every edge scan, comparison and merge (43 steps). **Distributed, p = 3**: every superstep, message and barrier |
-| 7 | Pseudocode | line-by-line walk-throughs for both versions |
-| 8 | Data structures | |
-| 9 | Time and space complexity | including the BSP cost model |
-| 10 | Correctness | cut property, no-cycle lemma, distributed equivalence |
-| 11 | Common mistakes and edge cases | with the "inconsistent tie-break makes a cycle" example |
-| — | Playground | small or large preset, or a seeded random graph; choose p and the partition (block / hash) |
-| 12 | Summary | |
+| Part | Slides |
+| --- | --- |
+| Introduction | the two problems on one graph; how the graph is stored and split across workers (ghost labels) |
+| Connected components | intuition for label propagation; **sequential run** (every vertex, every round, 41 steps); **run on 3 workers** (local updates, batched boundary-label messages, barrier and termination check, 21 steps); pseudocode line by line |
+| Minimum spanning forest | intuition (cut property); what Borůvka relies on; phase-level run with the contracted graph; **sequential run** (every edge scan, comparison and merge, 43 steps); one phase as BSP supersteps; **run on 3 workers** (30 steps); pseudocode line by line for both versions |
+| Wrap-up | cost of both algorithms side by side; playground; summary |
 
 Every visualisation shows the graph, the highlighted pseudocode line, a **"Why"**
-explanation of the current decision, and the algorithm state (components and
-`cheapest[]`, or the per-worker labels, ghosts, parent pointers and messages).
+explanation of the current decision, and the algorithm state: labels and pending new
+labels for CC, `cheapest[]` and F for Borůvka, and per-worker labels, ghosts, parent
+pointers and messages in the distributed runs.
 
 ## The worked example
 
@@ -70,30 +62,35 @@ It is deliberately small: **8 vertices, 8 edges, p = 3 workers**. Block partitio
 | weight | 1 | 2 | 2 | 3 | 3 | 5 | 6 | 7 |
 | in MSF? | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
 
-Vertex 2 has no edges. MSF weight = **16**, with 6 edges = 8 vertices − 2 components.
+Vertex 2 has no edges, so there are two components.
 
-It still shows every interesting case:
+**Connected components.** The labels settle at 0 for {0,1,3,4,5,6,7} and 2 for {2}. This
+takes 4 rounds: 3 that change something and 1 that confirms. Vertices 6 and 7 are 3 hops
+from vertex 0, so they pass through labels 5 and 4 on the way to 0. On 3 workers, only
+changed boundary labels are sent (W0↔W1 and W1↔W2), and the run halts when a round
+changes nothing.
+
+**Minimum spanning forest.** Weight **16**, with 6 edges = 8 vertices − 2 components, in
+2 merging phases.
 
 - **Tie-break:** vertex 5 sees 4–5 and 5–7, both of weight 3. `(3,4,5) ≺ (3,5,7)`, so it picks 4–5.
 - **Mutual picks:** 0⇄3, 1⇄4 and 6⇄7 choose the same edge, which is added once.
 - **Pointer jumping:** phase 1 creates the chain 5 → 4 → 1, which jumps to 5 → 1.
-- **Forest and termination:** isolated vertex 2 never has an MOE. Phase 3 finds no MOE anywhere and the run halts.
-- **Communication between all three workers:**
-  - W0↔W1 exchange ASK/REPLY messages in phase 1.
-  - In phase 2, W1 sends its candidates to W0, which owns labels 0 and 1, and W0↔W2 break the 1⇄6 cycle.
-  - Every relabel is broadcast to all three workers.
+- **Communication:** every pair of workers exchanges messages.
 
 ## Files
 
 ```
 viz/
 ├── index.html          slides (content)
-├── css/theme.css       dark lecture theme (system fonts, offline)
-├── js/core.js          algorithms → step-by-step traces (sequential, phase-level, distributed BSP)
+├── css/theme.css       chalkboard lecture theme
+├── js/core.js          algorithms → step-by-step traces (CC sequential and distributed; Borůvka sequential, phase-level and distributed)
 ├── js/view.js          SVG renderer + step player (controls, pseudocode, state panels)
 ├── js/slides.js        wires figures, visualisations, code walk-throughs and the playground into Reveal
 ├── test/verify.js      correctness checks (node)
-└── vendor/reveal/      Reveal.js 5.1.0 (MIT), vendored for offline use
+└── vendor/
+    ├── reveal/         Reveal.js 5.1.0 (MIT)
+    └── fonts/          Atkinson Hyperlegible and JetBrains Mono (SIL OFL), so the deck works offline
 ```
 
 ## Verify correctness
@@ -102,16 +99,30 @@ viz/
 node viz/test/verify.js
 ```
 
-This checks the sequential, phase-level and distributed traces against Kruskal (same
-tie-break, so the edge sets must match exactly). It covers 300 seeded random graphs with
-many weight ties, plus empty, single-vertex, path, star, all-equal-weight and triangle
-graphs, with p ∈ {1, 2, 3, 7} and both block and hash partitioning. It also checks that
-F stays acyclic at every step, that there are at most ⌊log₂ V⌋ phases, and that the
-distributed labels match the true components after every relabel.
+It runs on 300 seeded random graphs with many weight ties, plus empty, single-vertex,
+path, star, all-equal-weight and triangle graphs. Each graph is tested with
+p ∈ {1, 2, 3, 7} and both block and hash partitioning. The script checks:
 
-## Distributed algorithm modelled
+- **CC:** sequential and distributed labels equal union-find's canonical labels.
+- **CC:** both versions take the same number of rounds, exactly (longest distance from a
+  component's smallest vertex) + 1.
+- **CC:** labels never increase.
+- **MSF:** the sequential, phase-level and distributed edge sets equal Kruskal's. They use
+  the same tie-break, so the sets must match exactly.
+- **MSF:** F stays acyclic, there are at most ⌊log₂ V⌋ phases, and the distributed labels
+  match the true components after every relabel.
 
-Each phase runs these supersteps, with a barrier between them:
+## Distributed algorithms modelled
+
+**Connected components:** one superstep per round.
+
+| Step | Work | Messages |
+| --- | --- | --- |
+| compute | each worker sets `new[v] = min` over v and its neighbours, reading remote neighbours from ghosts | — |
+| send | changed labels of boundary vertices go to the workers that hold them as ghosts, batched per destination | `LABEL` |
+| barrier | coordinator sums the changes and halts when the total is 0; ghosts are updated | count → coordinator |
+
+**Borůvka:** each phase runs these supersteps, with a barrier between them.
 
 | Step | Work | Messages |
 | --- | --- | --- |

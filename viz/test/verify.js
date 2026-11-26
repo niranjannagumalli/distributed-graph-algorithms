@@ -51,7 +51,35 @@ function checkGraph(g, p, scheme, tag) {
     ok(acyclic(g, s.F), `${tag}: distributed F has a cycle`);
     if (s.lines[0] === 13 || s.lines[0] === 1) ok(samePartition(s.label, compLabels(g, s.F)), `${tag}: labels disagree with F after relabel`);
   }
+  checkCC(g, p, scheme, tag);
   return { ref, seq, d };
+}
+
+/** Connected components: both traces must give union-find's canonical labels, in the predicted number of rounds. */
+function bfsMaxDistFromMin(g) {
+  const adj = C.adjacency(g), lab = C.ccReference(g);
+  let worst = 0;
+  for (const root of new Set(lab)) {
+    const dist = new Map([[root, 0]]), q = [root];
+    while (q.length) {
+      const v = q.shift();
+      for (const id of adj[v]) { const e = g.edges[id], u = e.u === v ? e.v : e.u; if (!dist.has(u)) { dist.set(u, dist.get(v) + 1); q.push(u); } }
+    }
+    worst = Math.max(worst, ...dist.values());
+  }
+  return worst;
+}
+function checkCC(g, p, scheme, tag) {
+  const ref = C.ccReference(g);
+  const seq = C.ccSeqTrace(g), sl = seq[seq.length - 1];
+  ok(sl.done && ref.every((l, v) => l === sl.label[v]), `${tag}: CC sequential labels ≠ union-find`);
+  const d = C.ccDistTrace(g, p, scheme), dl = d.steps[d.steps.length - 1];
+  ok(dl.done && ref.every((l, v) => l === dl.label[v]), `${tag}: CC distributed labels ≠ union-find (p=${p}, ${scheme})`);
+  ok(sl.round === dl.round, `${tag}: CC rounds differ, sequential ${sl.round} vs distributed ${dl.round}`);
+  ok(sl.round === bfsMaxDistFromMin(g) + 1, `${tag}: CC rounds ${sl.round} ≠ max distance from component minimum + 1`);
+  for (const tr of [seq, d.steps]) for (let i = 1; i < tr.length; i++) ok(tr[i].label.every((l, v) => l <= tr[i - 1].label[v]), `${tag}: a CC label went up`);
+  for (const s of d.steps) for (const m of s.messages) ok(m.from !== m.to, `${tag}: CC sent a message to itself`);
+  return { seq, d };
 }
 
 // 1. the small worked example: pin the exact expected story
@@ -67,7 +95,11 @@ function checkGraph(g, p, scheme, tag) {
   const pairs = new Set(d.steps.flatMap((s) => s.messages.filter((m) => !m.local).map((m) => [m.from, m.to].sort().join('-'))));
   ok(pairs.has('0-1') && pairs.has('1-2') && pairs.has('0-2'), 'EXAMPLE: every worker pair should exchange messages');
   ok(seq.some((s) => s.why.includes('tie')), 'EXAMPLE should show a tie-break');
-  console.log(`EXAMPLE: MSF weight ${C.weightOf(g, ref)}, ${seq.length} sequential steps, ${d.steps.length} distributed steps`);
+  const cc = checkCC(g, g.p, 'block', 'EXAMPLE CC');
+  ok(cc.seq[cc.seq.length - 1].round === 4, 'EXAMPLE CC should take 4 rounds (3 changing + 1 confirming)');
+  const ccPairs = new Set(cc.d.steps.flatMap((s) => s.messages.map((m) => [m.from, m.to].sort().join('-'))));
+  ok(ccPairs.has('0-1') && ccPairs.has('1-2'), 'EXAMPLE CC: W0↔W1 and W1↔W2 should exchange labels');
+  console.log(`EXAMPLE: CC ${cc.seq.length} sequential / ${cc.d.steps.length} distributed steps; MSF weight ${C.weightOf(g, ref)}, ${seq.length} sequential steps, ${d.steps.length} distributed steps`);
 }
 {
   const g = C.EXAMPLE_LARGE;
