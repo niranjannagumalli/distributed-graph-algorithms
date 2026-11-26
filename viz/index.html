@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Borůvka's Algorithm — Minimum Spanning Forest</title>
+  <link rel="stylesheet" href="vendor/reveal/reset.css">
+  <link rel="stylesheet" href="vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- ═══════════════ 0. Title ═══════════════ -->
+<section>
+  <div class="frame title-slide">
+    <div class="kicker">Distributed graph algorithms · lecture</div>
+    <h1>Borůvka's Algorithm</h1>
+    <div class="sub">Minimum spanning forests: on one machine, and on <span class="math">p</span> workers that each own <span class="math">V/p</span> vertices</div>
+    <div>
+      <span class="pill">1 · Sequential (naive) setting</span>
+      <span class="pill">2 · Distributed BSP / Pregel setting</span>
+    </div>
+    <p class="muted" style="margin-top:60px;font-size:20px">
+      <code>←</code> <code>→</code> move between slides &nbsp;·&nbsp; inside a visualisation: <code>Shift</code>+<code>→</code> next step, <code>Shift</code>+<code>←</code> previous, <code>Shift</code>+<code>Space</code> play/pause &nbsp;·&nbsp; <code>Esc</code> overview
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════ 1. Problem statement ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">1 · Problem statement</div>
+    <h2>Minimum spanning forest (MSF)</h2>
+    <div class="cols">
+      <div>
+        <p><b>Input:</b> an undirected graph <span class="math">G = (V, E)</span> with edge weights <span class="math">w(e)</span>. It may be <b>disconnected</b>.</p>
+        <p><b>Output:</b> a set <span class="math">F ⊆ E</span> that</p>
+        <ul>
+          <li>contains no cycle,</li>
+          <li>connects every pair of vertices that <span class="math">G</span> connects,</li>
+          <li>has the smallest total weight.</li>
+        </ul>
+        <p style="margin-top:14px">It is one minimum spanning tree per connected component, so <span class="math">|F| = V − (#components)</span>.</p>
+        <div class="card" style="margin-top:14px">
+          <h3>Tie-break used everywhere</h3>
+          <p style="font-size:22px;margin:0">Compare edges by the tuple <code>(w, min(u,v), max(u,v))</code>. This is a <b>strict total order ≺</b>, so the MSF is unique and every worker makes the same choice independently.</p>
+        </div>
+      </div>
+      <div>
+        <svg class="fig" id="fig-problem"></svg>
+        <p class="muted" style="font-size:19px;margin-top:6px">The running example: 8 vertices and 8 edges. The thick coloured edges are the MSF (weight 16). Vertex 7 is isolated, so the answer is a forest of 2 trees.</p>
+        <div class="cols" style="gap:16px;margin-top:8px">
+          <div class="card" style="padding:14px 18px"><h3 style="font-size:21px">Setting 1 · sequential</h3><p style="font-size:18px">The whole graph sits in one memory and one process runs the algorithm.</p></div>
+          <div class="card" style="padding:14px 18px"><h3 style="font-size:21px">Setting 2 · distributed</h3><p style="font-size:18px"><span class="math">p</span> workers, each owning <span class="math">⌈V/p⌉</span> vertices. They communicate only by messages, in BSP supersteps.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 2. Intuition ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">2 · Intuition</div>
+    <h2>Every component grabs its cheapest exit, all at once</h2>
+    <div class="cols">
+      <div>
+        <svg class="fig" viewBox="0 0 640 400" id="fig-cut">
+          <rect class="side" x="20" y="30" width="250" height="340" rx="18"/>
+          <rect class="side" x="370" y="30" width="250" height="340" rx="18" style="fill:rgba(255,255,255,0.02)"/>
+          <text class="lbl" x="40" y="62">component C</text>
+          <text class="lbl" x="390" y="62">rest of the graph</text>
+          <line x1="190" y1="110" x2="450" y2="100" class="edge" style="stroke:#5b6470"/>
+          <line x1="200" y1="210" x2="470" y2="230" class="edge cand" style="stroke-dasharray:none"/>
+          <line x1="180" y1="310" x2="460" y2="320" class="edge" style="stroke:#5b6470"/>
+          <line x1="90" y1="160" x2="190" y2="110" class="edge"/><line x1="90" y1="160" x2="200" y2="210" class="edge"/><line x1="200" y1="210" x2="180" y2="310" class="edge"/>
+          <line x1="450" y1="100" x2="540" y2="170" class="edge"/><line x1="470" y1="230" x2="540" y2="170" class="edge"/><line x1="460" y1="320" x2="550" y2="280" class="edge"/>
+          <g class="wlabel" transform="translate(320,105)"><rect x="-10" y="-11" width="20" height="22" rx="6"/><text text-anchor="middle" y="5">7</text></g>
+          <g class="wlabel cand" transform="translate(335,220)"><rect x="-10" y="-11" width="20" height="22" rx="6"/><text text-anchor="middle" y="5">4</text></g>
+          <g class="wlabel" transform="translate(320,315)"><rect x="-10" y="-11" width="20" height="22" rx="6"/><text text-anchor="middle" y="5">9</text></g>
+          <g fill="#60a5fa" stroke="#0d1117" stroke-width="3"><circle cx="90" cy="160" r="16"/><circle cx="190" cy="110" r="16"/><circle cx="200" cy="210" r="16"/><circle cx="180" cy="310" r="16"/></g>
+          <g fill="#8d96a0" stroke="#0d1117" stroke-width="3"><circle cx="450" cy="100" r="16"/><circle cx="470" cy="230" r="16"/><circle cx="540" cy="170" r="16"/><circle cx="460" cy="320" r="16"/><circle cx="550" cy="280" r="16"/></g>
+          <text x="320" y="262" text-anchor="middle" style="fill:#fbbf24;font-size:18px;font-weight:600">MOE(C)</text>
+        </svg>
+        <p class="muted" style="font-size:19px">The <b>cut property</b>: for any set <span class="math">C</span>, the lightest edge crossing from <span class="math">C</span> to <span class="math">V∖C</span> belongs to the MSF.</p>
+      </div>
+      <div>
+        <div class="big-quote">Phase: every component picks its <span class="cand-c">minimum outgoing edge</span> (MOE). Add all of them to <span class="math">F</span>, merge, and repeat.</div>
+        <ul>
+          <li class="fragment"><b>Prim</b> grows a single tree, one edge at a time.</li>
+          <li class="fragment"><b>Kruskal</b> walks one global sorted edge list.</li>
+          <li class="fragment"><b>Borůvka</b> lets <i>every</i> component decide independently in the same phase. That makes it the natural MST algorithm for <b>parallel and distributed</b> machines.</li>
+          <li class="fragment">Each phase at least halves the number of components, so there are only <span class="math">O(log V)</span> phases.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 3. Observations ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">3 · Important observations</div>
+    <h2>Six facts the algorithm relies on</h2>
+    <div class="cols" style="gap:20px 60px">
+      <div>
+        <div class="obs fragment dim-in"><div class="n">01</div><div><h4>An MOE is always safe</h4><p>By the cut property, adding it never leaves the MSF.</p></div></div>
+        <div class="obs fragment dim-in"><div class="n">02</div><div><h4>Choices are independent</h4><p>Each component looks only at its own boundary, so all of them can choose in parallel.</p></div></div>
+        <div class="obs fragment dim-in"><div class="n">03</div><div><h4>Components at least halve</h4><p>Every component with an MOE merges with at least one other. So there are at most <span class="math">⌊log₂ V⌋</span> phases.</p></div></div>
+      </div>
+      <div>
+        <div class="obs fragment dim-in"><div class="n">04</div><div><h4>Only 2-cycles, if ≺ is strict</h4><p>The chosen edges form no cycle. The one exception is two components picking <i>the same</i> edge, which must be added only once.</p></div></div>
+        <div class="obs fragment dim-in"><div class="n">05</div><div><h4>No MOE means finished</h4><p>A component with no outgoing edge is a whole connected component. Stop when no component has an MOE, which also covers forests and isolated vertices.</p></div></div>
+        <div class="obs fragment dim-in"><div class="n">06</div><div><h4>min is associative</h4><p>The MOE of a component split across workers is the min of the workers' local mins. One small message per worker is enough.</p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 4. Graph representation ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">4 · Graph representation</div>
+    <h2>Same graph, two storage models</h2>
+    <div class="cols-60" style="grid-template-columns: 1.15fr 1fr">
+      <div>
+        <svg class="fig" id="fig-repr"></svg>
+        <p class="muted" style="font-size:18px;margin-top:6px">Block partition with <span class="math">p = 2</span>: <span class="math">owner(v) = ⌊v / ⌈V/p⌉⌋</span>, so W0 owns {0,1,2,3} and W1 owns {4,5,6,7}. Dashed edges are <b>cut edges</b>: their endpoints live on different workers.</p>
+      </div>
+      <div style="font-size:19px">
+        <h3>Sequential</h3>
+        <p style="font-size:19px">An <b>edge list</b> <code>E[id] = (u, v, w)</code> plus a <b>union-find</b> over <span class="math">V</span>.</p>
+        <div id="repr-edges"></div>
+        <h3 style="margin-top:16px">Distributed (per worker <span class="math">Wᵢ</span>)</h3>
+        <div id="repr-workers"></div>
+        <p class="muted" style="font-size:17px;margin-top:8px">A <b>ghost</b> is a local read-only copy of a remote vertex's <i>label</i>. With it, a worker can tell whether a cut edge is internal without asking anyone.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 5. Step-by-step (phase level) ═══════════════ -->
+<section data-viz="coarse">
+  <div class="frame">
+    <div class="kicker">5 · Step-by-step execution</div>
+    <h2 style="font-size:34px;margin-bottom:12px">The big picture: one phase at a time</h2>
+    <div class="viz-host"></div>
+  </div>
+</section>
+
+<!-- ═══════════════ 6a. Dry run — sequential ═══════════════ -->
+<section data-viz="seq">
+  <div class="frame">
+    <div class="kicker">6 · Detailed dry run · setting 1: sequential</div>
+    <h2 style="font-size:34px;margin-bottom:12px">Every edge scan, every comparison, every merge</h2>
+    <div class="viz-host"></div>
+  </div>
+</section>
+
+<!-- ═══════════════ 6b. Anatomy of a distributed phase ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">6 · Detailed dry run · setting 2: distributed</div>
+    <h2>One Borůvka phase as BSP supersteps</h2>
+    <p class="muted" style="font-size:21px">Each worker owns <span class="math">⌈V/p⌉</span> vertices. A component is named by a <b>label</b>, which is one of its vertices. The <b>owner of that vertex</b> coordinates the component. Workers only compute locally, send batched messages, and wait at a <b>barrier</b>.</p>
+    <table class="plain" style="margin-top:10px">
+      <thead><tr><th style="width:70px">Step</th><th>What every worker does</th><th>Messages</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr class="fragment dim-in"><td><b>A</b></td><td>Scan the edges of its own vertices. For each local label keep the ≺-smallest edge to a <i>different</i> label, read from ghost copies.</td><td><code>CAND</code> → owner(label)</td><td>A local min needs no communication. Batching sends one message per destination.</td></tr>
+        <tr class="fragment dim-in"><td><b>B</b></td><td>Owners take the min of the received candidates, giving <code>moe[c]</code> and <code>parent[c]</code>. Each reports <span class="math">|moe|</span>.</td><td>count → coordinator</td><td>min of mins = global MOE. If <span class="math">Σ = 0</span> and nothing is in flight, <b>halt</b>.</td></tr>
+        <tr class="fragment dim-in"><td><b>C</b></td><td>Ask <code>owner(parent[c])</code> for <code>parent[parent[c]]</code>. In a mutual pair the smaller label becomes the root. Non-roots add <code>moe[c]</code> to <span class="math">F</span>.</td><td><code>ASK</code> / <code>REPLY</code></td><td>Breaks the only possible cycles (length 2) and adds each edge exactly once.</td></tr>
+        <tr class="fragment dim-in"><td><b>D</b></td><td>Pointer jumping: <code>parent[c] ← parent[parent[c]]</code> until no pointer changes.</td><td><code>ASK</code> / <code>REPLY</code></td><td>Flattens hooking trees into stars in <span class="math">O(log depth)</span> rounds.</td></tr>
+        <tr class="fragment dim-in"><td><b>E</b></td><td>Broadcast <code>c ↦ root(c)</code>. Every worker relabels its owned <i>and ghost</i> vertices.</td><td><code>RELABEL</code> → all</td><td>Keeps every label copy consistent, so the next phase's scan is correct.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════════ 6c. Dry run — distributed ═══════════════ -->
+<section data-viz="dist">
+  <div class="frame">
+    <div class="kicker">6 · Detailed dry run · setting 2: distributed, p = 2, V/p = 4</div>
+    <h2 style="font-size:34px;margin-bottom:12px">Same graph, now as 2 workers exchanging messages</h2>
+    <div class="viz-host"></div>
+  </div>
+</section>
+
+<!-- ═══════════════ 7a. Pseudocode walk — sequential ═══════════════ -->
+<section class="walk" data-code="seq">
+  <div class="frame">
+    <div class="kicker">7 · Pseudocode · sequential</div>
+    <h2>Line by line</h2>
+    <div class="cols-60" style="grid-template-columns:1.25fr 1fr">
+      <pre class="code-block"></pre>
+      <div class="card note"><span class="muted">Press → to walk through the code.</span></div>
+    </div>
+    <span class="fragment" data-line="1" data-note="Every vertex starts as its own component. Union-find makes FIND and UNION nearly O(1) (inverse Ackermann) with path compression and union by rank."></span>
+    <span class="fragment" data-line="2" data-note="Each iteration of the outer loop is one <b>phase</b>. There are at most ⌊log₂ V⌋ of them, because every component that can merge does merge."></span>
+    <span class="fragment" data-line="3" data-note="<code>cheapest</code> is indexed by component representative. ⊥ means “no candidate yet” and acts as +∞ in comparisons."></span>
+    <span class="fragment" data-line="4,5" data-note="One linear scan over all edges per phase, with no sorting (unlike Kruskal). Look up the component of both endpoints."></span>
+    <span class="fragment" data-line="6" data-note="An <b>internal</b> edge has both endpoints in the same component. It would close a cycle, so it can never be an MOE. Once internal, it stays internal, so real implementations often delete such edges."></span>
+    <span class="fragment" data-line="7,8" data-note="An edge between two components is outgoing for <i>both</i>, so it is a candidate on both sides. Compare with ≺: weight first, then endpoint ids. The order is strict, so there are no ambiguous ties."></span>
+    <span class="fragment" data-line="9" data-note="If <i>no</i> component has an outgoing edge, every component is a full connected component: return F. This is the correct test for disconnected graphs. “One component left” is not."></span>
+    <span class="fragment" data-line="10,11" data-note="Two components may choose the same edge (a mutual pick). The second time it comes up, its endpoints are already joined, so the FIND test skips it. With a strict ≺ this is the only kind of duplicate."></span>
+    <span class="fragment" data-line="12" data-note="Add the MOE to F and merge the two sets. By the cut property this never takes F outside the MSF."></span>
+  </div>
+</section>
+
+<!-- ═══════════════ 7b. Pseudocode walk — distributed ═══════════════ -->
+<section class="walk" data-code="dist">
+  <div class="frame">
+    <div class="kicker">7 · Pseudocode · distributed (code run by every worker Wᵢ)</div>
+    <h2>Line by line</h2>
+    <div class="cols-60" style="grid-template-columns:1.35fr 1fr">
+      <pre class="code-block" style="font-size:17px"></pre>
+      <div class="card note"><span class="muted">Press → to walk through the code.</span></div>
+    </div>
+    <span class="fragment" data-line="1" data-note="Wᵢ owns the vertex set Vᵢ (|Vᵢ| ≈ V/p) and their adjacency lists. For each remote endpoint of a cut edge it keeps a <b>ghost</b> copy of its label. All labels start as the vertex id."></span>
+    <span class="fragment" data-line="2" data-note="One iteration = one Borůvka phase, which takes several supersteps."></span>
+    <span class="fragment" data-line="3,4" data-note="<b>Superstep A.</b> Purely local work: for each label present on this worker, keep the ≺-smallest edge leaving it. The far endpoint's label comes from the ghost copy, so no communication is needed."></span>
+    <span class="fragment" data-line="5" data-note="Candidates go to the <b>owner of the label vertex</b>, which coordinates that component. All candidates for one destination travel in one batched message. The barrier means every message has been delivered."></span>
+    <span class="fragment" data-line="6" data-note="<b>Superstep B.</b> min is associative, so the min over workers' local mins is exactly the sequential MOE. parent[c] is the label on the other side."></span>
+    <span class="fragment" data-line="7" data-note="<b>Termination detection.</b> The coordinator sums the reported MOE counts. It halts only if the sum is 0 <i>and</i> every message sent has been received, so nothing is in flight. The BSP barrier guarantees the second condition."></span>
+    <span class="fragment" data-line="8" data-note="<b>Superstep C.</b> The pointers c → parent[c] can only form 2-cycles (mutual picks: two components that chose the same edge). One ask/reply round tells each component its grandparent, which is enough to detect them."></span>
+    <span class="fragment" data-line="9,10" data-note="In a mutual pair the smaller label becomes the <b>root</b>. Every non-root adds its MOE to F. The root does not, because its MOE is the very same edge, so each edge is added exactly once."></span>
+    <span class="fragment" data-line="11" data-note="<b>Supersteps D.</b> Pointer jumping. Every jump halves the distance to the root, so a hooking tree of depth d becomes a star in ⌈log₂ d⌉ + 1 rounds."></span>
+    <span class="fragment" data-line="12,13" data-note="<b>Superstep E.</b> Owners broadcast c ↦ root(c). Each worker rewrites the labels of its owned <i>and ghost</i> vertices, so all copies agree again before the next phase."></span>
+  </div>
+</section>
+
+<!-- ═══════════════ 8. Data structures ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">8 · Data structures</div>
+    <h2>What each setting keeps in memory</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Sequential</h3>
+        <table class="plain">
+          <tr><td><code>E[]</code></td><td>edge list (u, v, w): one linear scan per phase</td></tr>
+          <tr><td><code>parent[], rank[]</code></td><td><b>union-find</b> with path compression and union by rank. FIND/UNION take <span class="math">O(α(V))</span></td></tr>
+          <tr><td><code>cheapest[]</code></td><td>array of size V indexed by representative, reset each phase</td></tr>
+          <tr><td><code>F</code></td><td>output edge list, never more than V − 1 edges</td></tr>
+        </table>
+        <p class="muted" style="font-size:17px;margin-top:10px">Variant: <b>contract</b> the graph after each phase (relabel vertices and drop internal and parallel edges). Later phases then scan fewer edges.</p>
+      </div>
+      <div class="card">
+        <h3>Distributed, per worker Wᵢ</h3>
+        <table class="plain">
+          <tr><td><code>Vᵢ, adj</code></td><td>owned vertices (≈ V/p) and their adjacency lists (CSR)</td></tr>
+          <tr><td><code>label{}</code></td><td>label of every owned vertex <b>and ghost</b> vertex</td></tr>
+          <tr><td><code>best{}</code></td><td>label → local min edge (superstep A)</td></tr>
+          <tr><td><code>outbox[p]</code></td><td>one batch per destination worker</td></tr>
+          <tr><td><code>moe{}, parent{}</code></td><td>only for the labels this worker <i>owns</i></td></tr>
+          <tr><td><code>Fᵢ</code></td><td>this worker's share of the forest. The union of all <code>Fᵢ</code> is F</td></tr>
+          <tr><td>coordinator</td><td>Σ|moe|, sent/received counters, superstep number</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 9. Complexity ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">9 · Time and space complexity</div>
+    <h2>Cost per phase × O(log V) phases</h2>
+    <table class="plain" style="font-size:22px">
+      <thead><tr><th></th><th>Sequential</th><th>Distributed (p workers, V/p vertices each)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Phases</b></td><td>≤ ⌊log₂ V⌋</td><td>≤ ⌊log₂ V⌋ (the same phases, as the trace shows)</td></tr>
+        <tr><td><b>Work per phase</b></td><td><span class="math">O(E · α(V))</span>, one scan</td><td><span class="math">O((V + E)/p)</span> local per worker, if balanced</td></tr>
+        <tr><td><b>Total time</b></td><td><span class="math">O(E log V)</span></td><td><span class="math">O((V+E)/p · log V)</span> compute + communication</td></tr>
+        <tr><td><b>Supersteps</b></td><td>—</td><td>per phase: A (1) + B (1) + C (2) + D (2 per round, ≤ ⌈log₂ V⌉+1 rounds) + E (1), so <span class="math">O(log² V)</span> worst case</td></tr>
+        <tr><td><b>Messages</b></td><td>—</td><td>≤ <span class="math">p(p−1)</span> batched envelopes per superstep. Items: candidates ≤ #labels × p, relabel ≤ #merged × p</td></tr>
+        <tr><td><b>Space</b></td><td><span class="math">O(V + E)</span></td><td><span class="math">O((V + E)/p + |ghosts|)</span> per worker</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="font-size:20px;margin-top:18px">BSP cost of one superstep ≈ <span class="math">max_i work_i + g · h + L</span> (h = largest number of items any worker sends or receives, g = per-item cost, L = barrier latency). Because of the <b>max</b>, the slowest worker (skewed degrees or a straggler) sets the pace of <i>every</i> superstep.</p>
+  </div>
+</section>
+
+<!-- ═══════════════ 10. Correctness ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">10 · Correctness</div>
+    <h2>Why the output is exactly the MSF</h2>
+    <div class="cols" style="gap:24px 40px">
+      <div class="card fragment dim-in">
+        <h3>Lemma 1 · cut property (strict ≺)</h3>
+        <p style="font-size:20px">Let <span class="math">e</span> be the ≺-minimum edge leaving component <span class="math">C</span>. Suppose the MSF <span class="math">T*</span> does not contain <span class="math">e</span>. Then <span class="math">T* + e</span> has a cycle that crosses the cut a second time, at some edge <span class="math">f ≻ e</span>. So <span class="math">T* − f + e</span> is a ≺-smaller spanning forest, which contradicts minimality. <b>So every MOE is in the MSF.</b></p>
+      </div>
+      <div class="card fragment dim-in">
+        <h3>Lemma 2 · no cycles</h3>
+        <p style="font-size:20px">Suppose the chosen edges form a cycle of components <span class="math">c₁ → c₂ → … → c_k → c₁</span> with <span class="math">k ≥ 3</span>. Edge <span class="math">eᵢ = MOE(cᵢ)</span> also leaves <span class="math">cᵢ₊₁</span>, so <span class="math">eᵢ₊₁ ⪯ eᵢ</span>, with equality only when they are the same edge (<span class="math">k = 2</span>). Going round the cycle gives <span class="math">e₁ ≻ e₂ ≻ … ≻ e₁</span>, which is impossible.</p>
+      </div>
+      <div class="card fragment dim-in">
+        <h3>Theorem (sequential)</h3>
+        <p style="font-size:20px">The invariant <span class="math">F ⊆ MSF</span> holds throughout (Lemmas 1 and 2). Every phase at least halves the number of non-finished components, so the loop stops within ⌊log₂V⌋ phases. At that point no component has an outgoing edge, so each component is a connected component and <span class="math">|F| = V − k</span>. A subset of the MSF with that many edges <i>is</i> the MSF.</p>
+      </div>
+      <div class="card fragment dim-in">
+        <h3>Distributed version computes the same thing</h3>
+        <p style="font-size:20px">Invariant at every phase start: all label copies (owned and ghost) equal the true component id, because step E broadcasts every change. So local mins see the right edges, and min-of-mins = sequential MOE. Steps C and D compute the components of the chosen-edge forest. Termination is sound: <span class="math">Σ|moe| = 0</span> is read after a barrier where sent = received.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 11. Mistakes & edge cases ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">11 · Common mistakes and edge cases</div>
+    <h2>Where implementations go wrong</h2>
+    <div class="cols-60" style="grid-template-columns:1.1fr 1fr">
+      <div style="font-size:21px">
+        <ul>
+          <li><b class="bad-c">Breaking ties by weight only</b> (or by “first seen”). Equal weights can then close a cycle (see the figure on the right).</li>
+          <li><b class="bad-c">Adding a mutual pick twice.</b> In the sequential version check <code>FIND(u) ≠ FIND(v)</code>. In the distributed version only non-roots add their edge.</li>
+          <li><b class="bad-c">Stopping at “one component left”.</b> On a disconnected graph that loops forever. Stop when <i>no MOE exists</i>.</li>
+          <li><b class="bad-c">Stale ghost labels.</b> If ghosts are not relabelled, an internal edge looks outgoing, which gives wrong MOEs and cycles.</li>
+          <li><b class="bad-c">Pointer jumping without breaking 2-cycles.</b> c and d swap parents forever.</li>
+          <li><b class="bad-c">Declaring termination too early.</b> Messages may still be in flight. Require Σ = 0 <i>and</i> sent = received after a barrier.</li>
+        </ul>
+        <p style="margin-top:14px"><b>Edge cases to test:</b> <span class="muted">empty graph (0 phases), single vertex, isolated vertices, all equal weights, parallel edges (keep the lightest), self-loops (drop), p &gt; V (empty workers), a component entirely inside one worker (no network traffic).</span></p>
+      </div>
+      <div>
+        <svg class="fig" viewBox="0 0 620 330" id="fig-tie">
+          <text x="150" y="30" text-anchor="middle" class="lbl" style="fill:#4ade80">consistent ≺  ✓</text>
+          <text x="470" y="30" text-anchor="middle" class="lbl" style="fill:#f87171">“pick my clockwise edge”  ✗</text>
+          <g id="tie-left"></g><g id="tie-right"></g>
+        </svg>
+        <p class="muted" style="font-size:18px">A triangle where all weights are 5. <b>Left:</b> with ≺, vertex 0 picks (5,0,1), 1 picks (5,0,1) and 2 picks (5,0,2). That is 2 distinct edges, a tree. <b>Right:</b> breaking ties by local order, 0 → 1, 1 → 2, 2 → 0, adds all 3 edges and creates a <span class="bad-c">cycle</span>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ Playground ═══════════════ -->
+<section data-viz="playground">
+  <div class="frame">
+    <div class="kicker">Try it · playground</div>
+    <h2 style="font-size:34px;margin-bottom:10px">Your own graph, either setting</h2>
+    <div class="pg">
+      <label>graph <select id="pg-preset"><option value="small">small example (8 v)</option><option value="large">larger example (12 v)</option><option value="random">random (seeded)</option></select></label>
+      <label>n <input type="number" id="pg-n" value="14" min="1" max="40"></label>
+      <label>m <input type="number" id="pg-m" value="22" min="0" max="200"></label>
+      <label>max w <input type="number" id="pg-w" value="9" min="1" max="99"></label>
+      <label>seed <input type="number" id="pg-seed" value="42"></label>
+      <label>p <input type="number" id="pg-p" value="2" min="1" max="6"></label>
+      <label>partition <select id="pg-scheme"><option value="block">block</option><option value="hash">hash (v mod p)</option></select></label>
+      <span class="seg" id="pg-mode"><button data-mode="coarse">Phases</button><button data-mode="seq" class="on">Sequential</button><button data-mode="dist">Distributed</button></span>
+      <button id="pg-go">Build</button>
+      <span class="verdict" id="pg-verdict"></span>
+    </div>
+    <div class="pg-host viz-host"></div>
+  </div>
+</section>
+
+<!-- ═══════════════ 12. Summary ═══════════════ -->
+<section>
+  <div class="frame">
+    <div class="kicker">12 · Summary</div>
+    <h2>Takeaways</h2>
+    <div class="cols" style="gap:30px 60px">
+      <div>
+        <p><span class="num">1</span>Each phase, <b>every component adds its minimum outgoing edge</b>. This is safe by the cut property.</p>
+        <p><span class="num">2</span>A <b>strict total order</b> <code>(w, min, max)</code> rules out cycles. Mutual picks are the only duplicates.</p>
+        <p><span class="num">3</span>At most <b>⌊log₂ V⌋ phases</b>, <span class="math">O(E log V)</span> time, <span class="math">O(V+E)</span> space.</p>
+        <p><span class="num">4</span>Stop when <b>no MOE exists</b>. The output is a spanning <i>forest</i>.</p>
+      </div>
+      <div>
+        <p><span class="num">5</span>Distributed: <b>local min → owner reduce → break 2-cycles → pointer jump → relabel</b>, each step separated by a barrier.</p>
+        <p><span class="num">6</span><b>Ghost labels</b> let workers decide locally whether an edge is outgoing. The relabel broadcast keeps them fresh.</p>
+        <p><span class="num">7</span><b>Termination:</b> Σ|moe| = 0 <i>and</i> no messages in flight.</p>
+        <p><span class="num">8</span>The slowest worker sets the pace of every superstep, so load balance and stragglers matter.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+</div>
+
+<script src="vendor/reveal/reveal.js"></script>
+<script src="js/core.js"></script>
+<script src="js/view.js"></script>
+<script src="js/slides.js"></script>
+</body>
+</html>
