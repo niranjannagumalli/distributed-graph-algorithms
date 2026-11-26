@@ -485,6 +485,179 @@
     return { steps, own, workers, cutEdges, p, scheme };
   }
 
+  // ───────────────────────── connected components: min-label propagation ─────────────────────────
+  // Synchronous (Jacobi-style) rounds: every new label is computed from the
+  // labels of the *previous* round. This is exactly what a BSP superstep does,
+  // so the sequential and distributed versions take the same rounds.
+  const CC_SEQ_CODE = [
+    'for each v ∈ V: label[v] ← v',
+    'repeat                          ▷ one round',
+    '  changed ← false',
+    '  for each v ∈ V:',
+    '    new[v] ← min(label[v], min{label[u] : u ∈ N(v)})',
+    '    if new[v] < label[v]: changed ← true',
+    '  label ← new                   ▷ all at once',
+    'until not changed',
+  ];
+
+  const CC_DIST_CODE = [
+    'label[x] ← x  for x ∈ Vᵢ ∪ Ghostᵢ',
+    'repeat                          ▷ one round = one superstep',
+    '  for v ∈ Vᵢ: new[v] ← min{label[x] : x ∈ {v} ∪ N(v)}',
+    '  changedᵢ ← {v : new[v] < label[v]};  label ← new',
+    '  send ⟨v, label[v]⟩, v ∈ changedᵢ → workers with ghost v',
+    '  report |changedᵢ| → coordinator;  BARRIER',
+    '  apply received updates to Ghostᵢ',
+    'until Σ|changedᵢ| = 0           ▷ and nothing in flight',
+  ];
+
+  /** Reference: canonical component labels (smallest vertex id), via union-find. */
+  function ccReference(g) {
+    const uf = new UF(g.n);
+    for (const e of g.edges) uf.union(e.u, e.v);
+    return uf.labels();
+  }
+
+  function neighbours(g, adj, v) { return adj[v].map((id) => other(g.edges[id], v)); }
+
+  function ccSeqTrace(g) {
+    const n = g.n, adj = adjacency(g);
+    let label = range(n);
+    const steps = [];
+    let round = 0;
+    const snap = (o) => steps.push(Object.assign({ phase: round, round, label: [...label], F: [], scan: [], focusV: [], pending: null, changed: 0 }, o));
+    snap({ lines: [1], title: 'Initialise',
+      why: `Every vertex starts with its own id as its label, so there are ${n} different labels (colours). ` +
+        `The goal: every vertex ends up with the <b>smallest id in its connected component</b>. Edge weights play no role here.` });
+    for (;;) {
+      round++;
+      const next = [...label];
+      const pending = Array(n).fill(null);
+      let changed = 0;
+      snap({ lines: [2, 3], title: `Round ${round} begins`, pending: [...pending],
+        why: `Each vertex will look at its neighbours' labels <b>from the end of round ${round - 1}</b> and keep the smallest. ` +
+          `New labels go into <code>new[]</code> and only take effect when the round ends, so the order in which vertices are visited does not matter.` });
+      for (let v = 0; v < n; v++) {
+        const nb = neighbours(g, adj, v);
+        const m = Math.min(label[v], ...nb.map((u) => label[u]));
+        next[v] = m;
+        pending[v] = m;
+        const did = m < label[v];
+        if (did) changed++;
+        const lst = nb.length ? nb.map((u) => `${u} (ℓ${label[u]})`).join(', ') : 'none';
+        snap({ lines: did ? [4, 5, 6] : [4, 5], title: `Round ${round}: vertex ${v}`, scan: adj[v], focusV: [v, ...nb], pending: [...pending], changed,
+          why: `label[${v}] = ${label[v]}. Neighbours: ${lst}. ` +
+            (nb.length ? `The minimum is <b>${m}</b>, so new[${v}] = ${m}` : `With no neighbours, new[${v}] = ${m}`) +
+            (did ? `, smaller than ${label[v]}: <b>changed</b>. A smaller id has travelled one more hop.`
+              : `. Nothing smaller nearby, so it stays ${label[v]}.`) });
+      }
+      const before = groups(label).length;
+      label = next;
+      if (!changed) {
+        snap({ lines: [7, 8], title: 'Converged', done: true, changed,
+          why: `No label changed in round ${round}, so none can change later either: every vertex already holds the smallest id it can reach. ` +
+            `<b>${groups(label).length}</b> component(s): ${groups(label).map(([, vs]) => `{${vs.join(', ')}}`).join(', ')}. ` +
+            `Rounds: ${round} (${round - 1} that changed something, plus one to confirm).` });
+        break;
+      }
+      snap({ lines: [7, 8], title: `End of round ${round}`, changed,
+        why: `${changed} label(s) changed, so another round is needed. Distinct labels: ${before} → <b>${groups(label).length}</b>. ` +
+          `After r rounds each vertex holds the smallest id within distance r, so the number of rounds grows with the distance from each component's smallest vertex.` });
+    }
+    return steps;
+  }
+
+  function ccDistTrace(g, p, scheme) {
+    scheme = scheme || 'block';
+    const n = g.n, E = g.edges, adj = adjacency(g);
+    const own = range(n).map(ownerFn(n, p, scheme));
+    const workers = range(p).map((i) => {
+      const owned = range(n).filter((v) => own[v] === i);
+      const gh = new Set();
+      for (const v of owned) for (const u of neighbours(g, adj, v)) if (own[u] !== i) gh.add(u);
+      return { id: i, owned, ghosts: [...gh].sort((a, b) => a - b) };
+    });
+    const holders = range(n).map((v) => workers.filter((w) => w.ghosts.includes(v)).map((w) => w.id));
+    const cutEdges = E.filter((e) => own[e.u] !== own[e.v]).map((e) => e.id);
+    let label = range(n);
+    const steps = [];
+    let round = 0, superstep = 0;
+    const sent = range(p).map(() => ({ msgs: 0, items: 0 }));
+    const total = { msgs: 0, items: 0, local: 0 };
+    const W = (i) => `W${i}`;
+    const table = (extra) => {
+      const rows = [
+        ['owns', workers.map((w) => w.owned.map((v) => `${v}<sub>ℓ${label[v]}</sub>`).join(' ') || '—')],
+        ['ghosts', workers.map((w) => w.ghosts.map((u) => `${u}<sub>ℓ${label[u]}</sub>`).join(' ') || '—')],
+      ];
+      for (const r of extra || []) rows.push(r);
+      rows.push(['sent (msgs/items)', sent.map((x) => `${x.msgs} / ${x.items}`)]);
+      return { cols: workers.map((w) => W(w.id)), rows };
+    };
+    const snap = (o) => steps.push(Object.assign({
+      phase: round, round, superstep, label: [...label], F: [], totals: { ...total }, messages: [], scan: [], focusW: null, focusV: [],
+      pending: null, table: table(), coord: '', changed: 0,
+    }, o));
+
+    snap({ lines: [1], title: 'Partition & initialise',
+      why: `The ${n} vertices are split over <b>p = ${p}</b> workers (${scheme === 'hash' ? 'owner(v) = v mod p' : `⌈${n}/${p}⌉ = ${Math.ceil(n / p)} per worker`}). ` +
+        `Each worker keeps labels for its own vertices and a <b>ghost</b> copy of every remote neighbour's label. ${cutEdges.length} of ${E.length} edges are cut edges (dashed). ` +
+        `All labels start as the vertex id.` });
+
+    for (;;) {
+      round++;
+      const next = [...label];
+      const pending = Array(n).fill(null);
+      const changedBy = workers.map(() => []);
+      for (const w of workers) {
+        const notes = [];
+        const scan = new Set();
+        for (const v of w.owned) {
+          adj[v].forEach((id) => scan.add(id));
+          const nb = neighbours(g, adj, v);
+          const m = Math.min(label[v], ...nb.map((u) => label[u]));
+          next[v] = m; pending[v] = m;
+          if (m < label[v]) { changedBy[w.id].push(v); notes.push(`<b>${v}: ${label[v]} → ${m}</b>`); }
+          else notes.push(`${v} stays ${label[v]}`);
+        }
+        const ghostsUsed = w.ghosts.filter((u) => w.owned.some((v) => neighbours(g, adj, v).includes(u)));
+        snap({ lines: [3, 4], title: `Round ${round}: ${W(w.id)} updates its vertices`, focusW: w.id, focusV: w.owned, scan: [...scan], pending: [...pending],
+          table: table([['changed', workers.map((x) => (x.id > w.id ? '…' : changedBy[x.id].map((v) => `${v}→${next[v]}`).join(' ') || '—'))]]),
+          why: `${W(w.id)} takes the minimum over each owned vertex and its neighbours, using only data it already has. ` +
+            (ghostsUsed.length ? `Remote neighbours are read from ghost copies (${ghostsUsed.map((u) => `ℓ(${u}) = ${label[u]}`).join(', ')}). ` : '') +
+            (notes.length ? notes.join('; ') + '.' : 'It owns no vertices.') });
+      }
+      const items = [];
+      for (const w of workers) for (const v of changedBy[w.id]) for (const h of holders[v]) items.push({ from: w.id, to: h, text: `ℓ(${v}) = ${next[v]}` });
+      const m = new Map();
+      for (const it of items) { const k = it.from + '>' + it.to; if (!m.has(k)) m.set(k, { from: it.from, to: it.to, kind: 'LABEL', items: [] }); m.get(k).items.push(it.text); }
+      const msgs = [...m.values()].sort((a, b) => a.from - b.from || a.to - b.to);
+      for (const x of msgs) { x.local = false; sent[x.from].msgs++; sent[x.from].items += x.items.length; total.msgs++; total.items += x.items.length; }
+      label = next;
+      const nChanged = changedBy.reduce((a, c) => a + c.length, 0);
+      const interior = changedBy.flat().filter((v) => !holders[v].length);
+      snap({ lines: [5], title: `Round ${round}: send changed boundary labels`, messages: msgs, changed: nChanged,
+        why: msgs.length
+          ? `Only <b>changed</b> labels of <b>boundary</b> vertices are sent, and only to workers that keep a ghost of them. Each worker batches its updates into one message per destination: ` +
+            `${msgs.length} message(s), ${msgs.reduce((a, x) => a + x.items.length, 0)} item(s).` +
+            (interior.length ? ` Changes to interior vertices (${interior.join(', ')}) stay local, because no other worker needs them.` : '')
+          : (nChanged ? `${nChanged} label(s) changed, but only on interior vertices, so there is nothing to send.` : `No label changed anywhere, so there is nothing to send.`) });
+      superstep++;
+      if (!nChanged) {
+        snap({ lines: [6, 7, 8], title: 'Termination detected', done: true,
+          coord: `Σ|changed| = 0 and Σsent = Σreceived. HALT after ${superstep} supersteps.`,
+          why: `Every worker reports 0 changes, and the barrier guarantees no update is still in flight, so no label can change again. ` +
+            `Result: ${groups(label).map(([, vs]) => `{${vs.join(', ')}}`).join(', ')}. Totals: ${round} rounds, ${total.msgs} messages carrying ${total.items} items.` });
+        break;
+      }
+      snap({ lines: [6, 7, 8], title: `Round ${round}: barrier and termination check`, changed: nChanged,
+        coord: `BARRIER ${superstep}: Σ|changed| = ${nChanged} > 0, so run another round`,
+        why: `Each worker reports how many of its labels changed: ${workers.map((w) => `${W(w.id)}: ${changedBy[w.id].length}`).join(', ')}. ` +
+          `After the barrier every update has been delivered and written into the ghost copies, so the next round reads consistent labels. Σ = ${nChanged} > 0, so continue.` });
+    }
+    return { steps, own, workers, cutEdges, p, scheme };
+  }
+
   // ───────────────────────── graphs ─────────────────────────
 
   /** Seeded PRNG (mulberry32). */
@@ -571,5 +744,6 @@
     key, less, fmt, fmtKey, makeGraph, adjacency, UF, groups, kruskal, weightOf,
     seqTrace, coarseTrace, distTrace, ownerFn, rng, randomGraph,
     SEQ_CODE, DIST_CODE, EXAMPLE, EXAMPLE_LARGE, TRIANGLE,
+    CC_SEQ_CODE, CC_DIST_CODE, ccReference, ccSeqTrace, ccDistTrace,
   };
 });

@@ -38,44 +38,17 @@
     $('#repr-workers').innerHTML = html;
   }
 
-  function figTie() {
-    const pts = [[0, -95], [95, 70], [-95, 70]];
-    const draw = (gid, cx, chosen, arrows) => {
-      const g = $(gid);
-      const P = pts.map(([x, y]) => [cx + x, 185 + y]);
-      const edges = [[0, 1], [1, 2], [0, 2]];
-      for (const [a, b] of edges) {
-        const on = chosen.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-        V.svgEl('line', { x1: P[a][0], y1: P[a][1], x2: P[b][0], y2: P[b][1], class: 'edge' + (on ? ' tree' : ''), style: on ? `stroke:${gid === '#tie-left' ? '#4ade80' : '#f87171'}` : '' }, g);
-        const wg = V.svgEl('g', { class: 'wlabel', transform: `translate(${(P[a][0] + P[b][0]) / 2},${(P[a][1] + P[b][1]) / 2})` }, g);
-        V.svgEl('rect', { x: -10, y: -11, width: 20, height: 22, rx: 6 }, wg);
-        V.svgEl('text', { 'text-anchor': 'middle', y: 5 }, wg).textContent = '5';
-      }
-      for (const [from, to] of arrows) {
-        const [x1, y1] = P[from], [x2, y2] = P[to];
-        const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
-        const nx = -dy / L, ny = dx / L;
-        const s = 0.25, e = 0.62, off = 18;
-        V.svgEl('line', { x1: x1 + dx * s + nx * off, y1: y1 + dy * s + ny * off, x2: x1 + dx * e + nx * off, y2: y1 + dy * e + ny * off, stroke: '#fbbf24', 'stroke-width': 2.5, 'marker-end': 'url(#tie-arrow)' }, g);
-      }
-      P.forEach(([x, y], i) => {
-        const vg = V.svgEl('g', { class: 'vert', transform: `translate(${x},${y})` }, g);
-        V.svgEl('circle', { r: 20, class: 'vbody', style: `fill:${V.compColor(i)}` }, vg);
-        V.svgEl('text', { 'text-anchor': 'middle', y: 6, class: 'vid' }, vg).textContent = i;
-      });
-    };
-    const svg = $('#fig-tie');
-    const defs = V.svgEl('defs', {}, svg);
-    const mk = V.svgEl('marker', { id: 'tie-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' }, defs);
-    V.svgEl('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#fbbf24' }, mk);
-    draw('#tie-left', 150, [[0, 1], [0, 2]], [[0, 1], [1, 0], [2, 0]]);
-    draw('#tie-right', 470, [[0, 1], [1, 2], [0, 2]], [[0, 1], [1, 2], [2, 0]]);
+  function figCC() {
+    const svg = $('#fig-cc');
+    const steps = C.ccSeqTrace(G);
+    const gv = new V.GraphView(svg, G, { pos: G.pos, view: G.view, noWeights: true });
+    gv.update(steps[steps.length - 1]);
   }
 
   // ───────── pseudocode walk-throughs ─────────
   function setupWalks() {
     for (const sec of $$('section.walk')) {
-      const code = sec.dataset.code === 'dist' ? C.DIST_CODE : C.SEQ_CODE;
+      const code = { dist: C.DIST_CODE, seq: C.SEQ_CODE, ccdist: C.CC_DIST_CODE, ccseq: C.CC_SEQ_CODE }[sec.dataset.code];
       const pre = $('pre.code-block', sec);
       pre.innerHTML = code.map((ln, i) => `<span class="ln" data-n="${i + 1}"><span class="no">${i + 1}</span>${V.esc(ln).replace(/(▷.*)$/, '<span class="cm">$1</span>')}</span>`).join('');
     }
@@ -105,7 +78,7 @@
       const kind = sec.dataset.viz;
       const host = $('.viz-host', sec);
       if (kind === 'playground') { setupPlayground(sec, host); continue; }
-      const cfg = kind === 'dist' ? { mode: 'dist', g: G, p: G.p, scheme: 'block' } : { mode: kind, g: G };
+      const cfg = kind === 'dist' || kind === 'ccdist' ? { mode: kind, g: G, p: G.p, scheme: 'block' } : { mode: kind, g: G };
       vizBySection.set(sec, new V.Viz(host, cfg));
     }
   }
@@ -138,10 +111,17 @@
       const cfg = { mode, g, p, scheme, seed: +$('#pg-seed', sec).value || 1 };
       if (!viz) { viz = new V.Viz(host, cfg); vizBySection.set(sec, viz); } else viz.load(cfg);
       const last = viz.steps[viz.steps.length - 1];
+      if (mode === 'ccseq' || mode === 'ccdist') {
+        const ref = C.ccReference(g);
+        const ok = ref.every((l, v) => l === last.label[v]);
+        $('#pg-verdict', sec).innerHTML = (ok ? '<span class="ok-c">✓ matches union-find</span>' : '<span class="bad-c">✗ differs from union-find</span>') +
+          `, V=${g.n}, E=${g.edges.length}, ${C.groups(ref).length} component(s), ${last.round} round(s)`;
+        return;
+      }
       const ref = C.kruskal(g);
       const okSet = last.F.length === ref.length && [...last.F].sort((a, b) => a - b).every((x, i) => x === ref[i]);
       $('#pg-verdict', sec).innerHTML = (okSet ? '<span class="ok-c">✓ matches Kruskal</span>' : '<span class="bad-c">✗ differs from Kruskal</span>') +
-        ` · V=${g.n} E=${g.edges.length} · MSF weight ${C.weightOf(g, ref)} · ${last.phase - 1} phase(s)`;
+        `, V=${g.n}, E=${g.edges.length}, MSF weight ${C.weightOf(g, ref)}, ${last.phase - 1} phase(s)`;
     }
     // shareable setups: ?pgmode=dist&pgpreset=random&pgp=3&pgseed=7&pgn=14&pgm=22&pgscheme=hash
     const q = new URLSearchParams(location.search);
@@ -174,9 +154,9 @@
   }, true);
 
   // ───────── boot ─────────
+  figCC();
   figProblem();
   figRepr();
-  figTie();
   setupWalks();
   setupViz();
 
@@ -186,11 +166,17 @@
 
   Reveal.initialize({
     width: 1600, height: 900, margin: 0.02, minScale: 0.2, maxScale: 2,
-    center: false, hash: true, slideNumber: 'c/t', controls: true, progress: true,
+    center: false, hash: true, slideNumber: false, controls: true, progress: true,
     transition: 'fade', transitionSpeed: 'fast', backgroundTransition: 'none',
   });
-  Reveal.on('slidechanged', (e) => { V.ALL.forEach((v) => v.pause()); refreshWalk(e.currentSlide); });
+  const footer = $('#part-footer');
+  const setFooter = (sec) => {
+    const part = sec && sec.dataset.part;
+    const idx = Reveal.getIndices().h + 1, total = Reveal.getTotalSlides();
+    footer.innerHTML = part ? `<b>${part}</b>&ensp;${idx} of ${total}` : '';
+  };
+  Reveal.on('slidechanged', (e) => { V.ALL.forEach((v) => v.pause()); refreshWalk(e.currentSlide); setFooter(e.currentSlide); });
   Reveal.on('fragmentshown', () => refreshWalk(Reveal.getCurrentSlide()));
   Reveal.on('fragmenthidden', () => refreshWalk(Reveal.getCurrentSlide()));
-  Reveal.on('ready', (e) => refreshWalk(e.currentSlide));
+  Reveal.on('ready', (e) => { refreshWalk(e.currentSlide); setFooter(e.currentSlide); });
 })();
