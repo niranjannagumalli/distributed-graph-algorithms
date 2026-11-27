@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Erlang
+erlang/_build/
+erlang/rebar3.crashdump
+erl_crash.dump
+# generated data: regenerate from experiments/*.toml (seeded)
+data/
+results/*/raw/
+results/*/outputs/
+*.ref
+# LaTeX build files
+docs/**/*.aux
+docs/**/*.log
+docs/**/*.out
+docs/**/*.toc
+docs/**/*.fls
+docs/**/*.fdb_latexmk
+docs/**/*.synctex.gz
