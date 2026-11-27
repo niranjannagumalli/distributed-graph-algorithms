@@ -28,8 +28,9 @@ def comm(rec):
 
 @pytest.fixture(scope="module")
 def ray_session():
-    ray = pytest.importorskip("ray")
+    # import dga.ray_impl first: it disables Ray's uv-run worker hook before `ray` is loaded
     from dga.ray_impl import ensure_ray
+    import ray
     ensure_ray()
     yield ray
     ray.shutdown()

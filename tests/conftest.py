@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+# Never let Ray build a per-job uv environment for its workers (slow, and can hang).
+os.environ.setdefault("RAY_ENABLE_UV_RUN_RUNTIME_ENV", "0")
+
 from dga.generate import generate
 from dga.graphio import write_graph
 
