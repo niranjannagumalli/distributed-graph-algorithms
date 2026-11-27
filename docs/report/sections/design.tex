@@ -1,0 +1,107 @@
+\section{Overview}
+We implemented two iterative graph algorithms as Bulk-Synchronous-Parallel (BSP) programs on two actor runtimes:
+\begin{tightitemize}
+  \item \textbf{connected components (CC)} by synchronous min-label propagation;
+  \item a \textbf{minimum spanning forest (MSF)} by Bor\r{u}vka's algorithm.
+\end{tightitemize}
+The two runtimes are Ray (Python) and Erlang/OTP. A third, single-process \emph{simulator} runs the same worker code as the Ray version and served to debug the algorithms independently of any runtime. All three implementations
+\begin{tightitemize}
+  \item read the same seeded graph files,
+  \item use a bit-identical partitioner,
+  \item exchange the same batched messages,
+  \item use the same counting-based barrier and termination rule, and
+  \item emit one shared metrics schema.
+\end{tightitemize}
+As a result they send \emph{exactly} the same number of messages and bytes in every superstep, which the test suite asserts. Every measured difference between Ray and Erlang is therefore runtime behaviour, not an algorithmic difference.
+
+All laptop-scale experiments from the proposal are complete: increasing size, skewed degree, disconnected graphs, Ray vs Erlang, a delayed worker, and worker scaling. All of these numbers come from one 12-core laptop. The multi-node RCE runs ($10^7$ edges, 2--4 nodes) are prepared (\texttt{docs/rce.md}) and still pending.
+
+\section{Design}
+\subsection{Data, partitioning and contracts}
+\begin{tightitemize}
+  \item \textbf{Graph files.} A graph file has a header \texttt{n m} followed by $m$ lines \texttt{u v w} with $u<v$. Vertices are $0..n-1$, so isolated vertices need no lines. Weights are integers, so total weights compare exactly across languages.
+  \item \textbf{Total order on edges.} Edges are compared by $\mathrm{key}(e)=(w,\min(u,v),\max(u,v))$. With this strict total order the MSF is \emph{unique}, so the checker compares exact edge sets, not just weights.
+  \item \textbf{Partitioner.} A vertex is owned by worker $\mathrm{owner}(v)$, computed either by a multiplicative hash ($h=(2654435761\,v) \bmod 2^{32}$, then $h \oplus (h\gg16) \bmod k$) or by contiguous blocks.
+  \item \textbf{Ghost vertices.} Each worker stores every edge incident to an owned vertex. A non-owned endpoint becomes a local \emph{ghost} copy of the remote vertex's label.
+  \item \textbf{Component records.} Bor\r{u}vka components are labelled by vertex ids, so the same function decides which worker keeps a component's record.
+  \item \textbf{Generators.} Seeded generators (NumPy \texttt{SeedSequence}/PCG64) produce:
+  \begin{tightitemize}[1.5pt]
+    \item Erd\H{o}s--R\'enyi, R-MAT and Barab\'asi--Albert graphs;
+    \item grids, paths and stars;
+    \item disjoint unions with permuted ids.
+  \end{tightitemize}
+  The same seed gives byte-identical files.
+\end{tightitemize}
+
+\subsection{Supersteps, barrier and termination}
+Every superstep is \texttt{step(name, inbox)} $\rightarrow$ (\emph{one batched message per destination}, stats). Messages sent in superstep $s$ are consumed in $s{+}1$.
+\begin{tightitemize}
+  \item \textbf{Barrier by counting.} Each worker reports how many envelopes it sent to each destination. The coordinator gives worker $w$ the column sum $\mathit{expected}[w]$, and $w$ does not compute superstep $s{+}1$ until it has buffered exactly that many envelopes tagged $s{+}1$.
+  \item \textbf{Termination.} The coordinator stops after a superstep with no pending work on any worker ($\sum$\,active $=0$) \emph{and} no envelopes sent ($\sum$\,sent $=0$). Together with the barrier rule above, this means no message is still in flight when we stop.
+\end{tightitemize}
+
+\textbf{CC.} One superstep is one Jacobi round:
+\begin{tightenumerate}
+  \item apply the incoming labels to the ghosts;
+  \item compute $\mathit{new}[v]=\min(\ell[v],\min_{u\in N(v)}\ell[u])$;
+  \item send each \emph{changed} boundary label once to every worker that holds it as a ghost.
+\end{tightenumerate}
+After $r$ rounds a vertex holds the smallest id within distance $r$. The round count is therefore exactly $\max_v d(v,\min C(v))+1$, which the tests assert.
+
+\textbf{Bor\r{u}vka.} One phase is a fixed sequence of supersteps using four message types: CAND, QUERY, REPLY, and LABEL for CC. Edges inside a component are deleted permanently, and the run ends when a \emph{propose} superstep produces no candidates. The table lists the supersteps of one phase:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{2.6cm}|X|}
+\hline\rowcolor{headerbg}
+\textbf{superstep} & \textbf{work and messages} \\ \hline
+propose & apply the relabel REPLYs, drop internal edges, send each local component's cheapest outgoing edge to $\mathrm{owner}(c)$ (CAND) \\ \hline
+choose & the owner keeps the minimum: $\mathit{moe}[c]$, $\mathit{parent}[c]=$ the component across; asks for $\mathit{parent}[\mathit{parent}[c]]$ (QUERY) \\ \hline
+answer & reply with $\mathit{parent}[x]$ (REPLY) \\ \hline
+resolve & mutual pair $c\leftrightarrow d$: the smaller label becomes the root; every non-root adds $\mathit{moe}[c]$ to $F$ \\ \hline
+(answer, resolve)$^{*}$ & pointer jumping $\mathit{parent}[c]\leftarrow\mathit{parent}[\mathit{parent}[c]]$ until every tree is a star \\ \hline
+relabel\_ask, answer & every worker asks for the root of each label still used by its remaining edges, ghosts included \\ \hline
+\end{tabularx}
+\end{center}
+
+\subsection{The two runtimes}
+\textbf{Ray} (Python 3.14, Ray 2.60.1):
+\begin{tightitemize}
+  \item one \emph{async} actor per partition wraps the shared worker class, whose compute steps are vectorised with NumPy;
+  \item workers send directly to each other with fire-and-forget \texttt{peer.deliver.remote()} calls; NumPy payloads go through the object store;
+  \item a worker waits on an \texttt{asyncio.Condition} for its expected count, so deliveries keep arriving while it waits;
+  \item a coordinator actor drives the supersteps with one \texttt{ray.get} over all workers.
+\end{tightitemize}
+
+\textbf{Erlang} (OTP 27.2):
+\begin{tightitemize}
+  \item each worker is a \texttt{gen\_server} started by a \texttt{simple\_one\_for\_one} supervisor, on the local node or on remote nodes;
+  \item step commands are \texttt{cast}s and peer messages are plain \texttt{!} sends of packed 64-bit binaries, buffered per superstep;
+  \item labels live in \texttt{atomics} arrays, edges in packed binaries, and component records in maps;
+  \item workers are \texttt{temporary}: a crash aborts the run, because a restarted worker would have lost its round state.
+\end{tightitemize}
+Partitioning is reimplemented in Erlang, so each runtime's \texttt{partition\_s} measures that runtime.
+
+\subsection{Measurements}
+\begin{tightitemize}
+  \item \textbf{One record per run}, as JSON lines, with nested per-superstep, per-worker arrays. It holds the load, partition, setup and algorithm times, which are reported separately.
+  \item \textbf{Per worker per superstep:} compute time (excluding inbox wait and injected delay) and inbox wait time.
+  \item \textbf{Communication:} messages counted as batched envelopes to \emph{other} workers, and application-level bytes ($8\times$ integer fields).
+  \item \textbf{Native bytes:} each runtime's own serialised size, from \texttt{pickle} and \texttt{erlang:external\_size}.
+  \item \textbf{Derived values:} load balance is $\max/\mathrm{mean}$ of per-worker compute time. \emph{Idle} time (wall $-$ compute $-$ wait) is where a straggler's delay appears in the healthy workers.
+  \item \textbf{Harness:} it regenerates graphs from seeds and checks \emph{every} run against the sequential oracle (union-find and Kruskal). It does 1 discarded warm-up and 3 measured repeats per configuration, and we report the median with min--max error bars.
+\end{tightitemize}
+
+\section{Correctness}
+\begin{tightitemize}
+  \item \textbf{Oracles.} Both oracles agree with NetworkX on 48 random graphs (CC partition and MSF weight), and on the exact edge set when weights are distinct. A hand-made 8-vertex fixture, with an isolated vertex and two tied weights, checks the expected answer worked out by hand.
+  \item \textbf{Simulator.} It matches the oracle exactly, for both algorithms, on 13 graph families and edge cases:
+  \begin{tightitemize}[1.5pt]
+    \item ER (dense and sparse), R-MAT, BA;
+    \item path, cycle, grid, star;
+    \item single vertex, empty graph, all weights equal;
+    \item a 6-part permuted union, and the fixture.
+  \end{tightitemize}
+  Each is run with $k\in\{1,2,3,7\}$ under hash and block partitioning, plus 25 tie-heavy random unions. The CC round count matches the closed form exactly, and the number of Bor\r{u}vka phases stays $\le\lfloor\log_2 n\rfloor$.
+  \item \textbf{Ray and Erlang.} Both pass the same checker on that suite. For every superstep, the name, active count, messages, bytes and local items are \emph{identical} to the simulator's. The Erlang workers' owned-vertex and edge counts also match Python's. EUnit covers the parser, the partitioner (the same test vectors as Python) and end-to-end runs on the fixture.
+  \item \textbf{Benchmarks.} Every one of the 492 measured benchmark runs passed the oracle check. This includes graphs with $10^6$ edges and up to 113\,k components. A three-node distributed-Erlang run on one host also passed.
+\end{tightitemize}

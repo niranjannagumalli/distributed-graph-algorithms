@@ -1,0 +1,23 @@
+\input{preamble}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../../results/analysis/figures/}}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#2\textwidth]{#1}\caption{#3}\label{fig:#1}\end{figure}}
+
+\begin{document}
+
+{\centering
+  {\LARGE \textbf{\color{primary}Distributed Connected Components and}}\\[2.5pt]
+  {\LARGE \textbf{\color{primary}Minimum Spanning Forest on Ray and Erlang/OTP}}\\[5pt]
+  {\normalsize \textsc{Final Report}}\\[5pt]
+  {\normalsize \textbf{Abhiram Tilak Potula} -- 2022113011 \qquad \textbf{Niranjan Nagumalli} -- 2023121001}\\[6pt]
+  {\color{rulecolor}\rule{\textwidth}{1.2pt}}\par
+}
+\vspace{3pt}
+
+\input{sections/design}
+\input{sections/results}
+
+\end{document}

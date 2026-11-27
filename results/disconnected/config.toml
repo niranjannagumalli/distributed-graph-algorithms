@@ -1,0 +1,38 @@
+# Disconnected graphs: correctness and rounds to finish. The same large component alone,
+# together with thousands of small components, and the small components alone.
+# Vertex ids are permuted so every component is spread over all workers.
+name = "disconnected"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [8]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "disc-big-only"
+family = "union"
+parts = "er:100000:400000"
+permute = true
+m = 400000
+
+[[graphs]]
+id = "disc-big-plus-small"
+family = "union"
+parts = "er:100000:400000,er:20:40x5000,path:50x200,empty:10000"
+permute = true
+m = 609800
+
+[[graphs]]
+id = "disc-small-only"
+family = "union"
+parts = "er:20:40x5000,path:50x200,empty:10000"
+permute = true
+m = 209800
+
+[[graphs]]
+id = "disc-quick"
+family = "union"
+parts = "er:2000:8000,er:20:40x100,path:30x10,empty:100"
+permute = true
+m = 12290
+quick = true

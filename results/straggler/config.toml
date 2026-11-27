@@ -1,0 +1,23 @@
+# Delayed worker: worker 0 sleeps delay_ms at every superstep. With a barrier the expected
+# slowdown is about supersteps * delay_ms.
+name = "straggler"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [8]
+delays_ms = [0, 5, 20, 50]
+straggler_worker = 0
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "er-1e5"
+family = "er"
+n = 25000
+m = 100000
+quick = true
+
+[[graphs]]
+id = "er-1e6"
+family = "er"
+n = 250000
+m = 1000000

@@ -1,0 +1,53 @@
+# Skewed degrees: same n and m, uniform (ER) vs power-law-like (R-MAT, BA) degrees, under
+# hash and block partitioning. Look at per-worker compute time / messages and the max/mean ratio.
+name = "skew"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [8]
+partitioners = ["hash", "block"]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "skew-er-1e5"
+family = "er"
+n = 16384
+m = 100000
+quick = true
+
+[[graphs]]
+id = "skew-rmat-1e5"
+family = "rmat"
+n = 16384
+m = 100000
+quick = true
+
+[[graphs]]
+id = "skew-er-1e6"
+family = "er"
+n = 131072
+m = 1000000
+
+[[graphs]]
+id = "skew-rmat-1e6"
+family = "rmat"
+n = 131072
+m = 1000000
+
+[[graphs]]
+id = "skew-ba-1e6"
+family = "ba"
+n = 131072
+m = 1000000
+
+[[graphs]]
+id = "skew-er-1e7"
+family = "er"
+n = 1048576
+m = 10000000
+
+[[graphs]]
+id = "skew-rmat-1e7"
+family = "rmat"
+n = 1048576
+m = 10000000

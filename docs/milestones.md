@@ -20,13 +20,13 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 
 **Tasks**
 - [x] Install Erlang/OTP 27 and rebar3 (prebuilt OTP in `~/.local/otp/OTP-27.2`, rebar3 in `~/.local/bin`)
-- [ ] Put OTP's `bin/` on PATH in your shell config; check `erl` and `rebar3 version` in a fresh terminal
-- [ ] Generate an OTP app with `rebar3 new app <name>` and explain what each generated file is for
-- [ ] Create a Python environment with a pinned Python version, and actually install Ray, NumPy, NetworkX and pytest into it
-- [ ] Decide the repo layout (where Python code, Erlang code, generated graphs, results and docs go)
-- [ ] Add a `.gitignore` (build output, venv, generated graphs, raw results?)
-- [ ] Add a `Makefile` with at least `setup` and `test` targets
-- [ ] Commit the move of the spec and plan into `docs/` (use `git mv` next time so git records a rename)
+- [x] Put OTP's `bin/` on PATH in your shell config; check `erl` and `rebar3 version` in a fresh terminal
+- [x] Generate an OTP app with `rebar3 new app <name>` and explain what each generated file is for
+- [x] Create a Python environment with a pinned Python version, and actually install Ray, NumPy, NetworkX and pytest into it
+- [x] Decide the repo layout (where Python code, Erlang code, generated graphs, results and docs go)
+- [x] Add a `.gitignore` (build output, venv, generated graphs, raw results?)
+- [x] Add a `Makefile` with at least `setup` and `test` targets
+- [x] Commit the move of the spec and plan into `docs/` (use `git mv` next time so git records a rename)
 - [ ] Optional cleanup: delete the failed kerl build (`~/.kerl/builds`, `~/.kerl/archives`)
 
 **Questions**
@@ -51,9 +51,9 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** fix the interfaces shared by all four implementations, so that one Python checker and one analysis pipeline work for every one of them.
 
 **Tasks**
-- [ ] Write `docs/formats.md` (about one page) covering the input graph file, the CC output, the MSF output and the metrics JSONL
-- [ ] Hand-make a tiny test graph (about 8 vertices, with at least two components, one isolated vertex and one tied weight) and work out its CC labels and MSF on paper
-- [ ] Save that graph and its expected outputs as fixtures for M2
+- [x] Write `docs/formats.md` (about one page) covering the input graph file, the CC output, the MSF output and the metrics JSONL
+- [x] Hand-make a tiny test graph (about 8 vertices, with at least two components, one isolated vertex and one tied weight) and work out its CC labels and MSF on paper
+- [x] Save that graph and its expected outputs as fixtures for M2
 
 **Questions**
 1. Vertex IDs: must they be contiguous `0..n-1`? What does that make easier or harder?
@@ -79,13 +79,13 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** a trusted source of graphs and correct answers. From here on, every implementation is checked against it.
 
 **Tasks**
-- [ ] Graph generator CLI: family, n, m (or density), seed, weight range → file in the M1 format
-- [ ] Families: Erdős–Rényi, skewed-degree (R-MAT and/or Barabási–Albert), disjoint union of several graphs
-- [ ] Adversarial graphs: a long path, a star, a single vertex, an empty graph (no edges), all weights equal
-- [ ] Sequential CC oracle (union-find) and MSF oracle (Kruskal with the `(w, min(u,v), max(u,v))` tie-break)
-- [ ] Cross-check both oracles against NetworkX on many seeds
-- [ ] A checker CLI: graph file + implementation output → pass/fail with a useful diff
-- [ ] pytest suite: hand-made fixtures from M1, then families × sizes × seeds
+- [x] Graph generator CLI: family, n, m (or density), seed, weight range → file in the M1 format
+- [x] Families: Erdős–Rényi, skewed-degree (R-MAT and/or Barabási–Albert), disjoint union of several graphs
+- [x] Adversarial graphs: a long path, a star, a single vertex, an empty graph (no edges), all weights equal
+- [x] Sequential CC oracle (union-find) and MSF oracle (Kruskal with the `(w, min(u,v), max(u,v))` tie-break)
+- [x] Cross-check both oracles against NetworkX on many seeds
+- [x] A checker CLI: graph file + implementation output → pass/fail with a useful diff
+- [x] pytest suite: hand-made fixtures from M1, then families × sizes × seeds
 
 **Questions**
 1. Why does NumPy now recommend `default_rng`/`SeedSequence` over `np.random.seed`? How will you derive independent seeds for each piece of a disjoint union?
@@ -111,13 +111,13 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** get CC and Borůvka correct *as distributed algorithms* while everything still runs in one Python process: workers are plain objects and messages are plain lists. Bugs found here are algorithm bugs, not runtime bugs.
 
 **Tasks**
-- [ ] Partitioner: graph + k → k partitions (start with hash partitioning); time it separately
-- [ ] Decide what each worker stores: owned vertices, local edges, boundary/ghost vertices
-- [ ] BSP loop: local compute → one batched outbox per destination worker → deliver at the barrier → coordinator checks termination
-- [ ] CC by min-label propagation on top of the loop
-- [ ] MSF by Borůvka on top of the loop (the hard part; budget the most time here)
-- [ ] Count messages and payload sizes per round per worker, even in the simulator
-- [ ] Test both against the M2 oracle for every family and for several values of k (1, 2, odd, more workers than components)
+- [x] Partitioner: graph + k → k partitions (start with hash partitioning); time it separately
+- [x] Decide what each worker stores: owned vertices, local edges, boundary/ghost vertices
+- [x] BSP loop: local compute → one batched outbox per destination worker → deliver at the barrier → coordinator checks termination
+- [x] CC by min-label propagation on top of the loop
+- [x] MSF by Borůvka on top of the loop (the hard part; budget the most time here)
+- [x] Count messages and payload sizes per round per worker, even in the simulator
+- [x] Test both against the M2 oracle for every family and for several values of k (1, 2, odd, more workers than components)
 
 **Questions**
 1. In a BSP round with a barrier, can a message still be "in flight" when the coordinator checks for termination? What must each worker report so that "done" is actually correct?
@@ -142,12 +142,12 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** move the M3 design onto Ray actors with as few changes as possible.
 
 **Tasks**
-- [ ] One actor per partition plus a coordinator; load partitions into the actors (partitioning time recorded separately)
-- [ ] Rounds driven by the coordinator; batched boundary exchange between actors
-- [ ] CC on Ray → passes the checker
-- [ ] MSF on Ray → passes the checker
-- [ ] Emit metrics in the M1 schema
-- [ ] Straggler hook: configurable per-round delay on one chosen worker (can be off for now)
+- [x] One actor per partition plus a coordinator; load partitions into the actors (partitioning time recorded separately)
+- [x] Rounds driven by the coordinator; batched boundary exchange between actors
+- [x] CC on Ray → passes the checker
+- [x] MSF on Ray → passes the checker
+- [x] Emit metrics in the M1 schema
+- [x] Straggler hook: configurable per-round delay on one chosen worker (can be off for now)
 
 **Questions**
 1. Does worker-to-worker data go through the coordinator, directly from actor to actor, or through the object store? What does each choice cost?
@@ -168,14 +168,14 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** the same design on Erlang processes, comparable with Ray metric for metric.
 
 **Tasks**
-- [ ] Erlang sprint first: work through the LYSE chapters listed below, writing small throwaway modules in the shell
-- [ ] Read the M1 graph format and run the partitioner (in Erlang, or reuse the Python partitioner's output; decide and record why)
-- [ ] Worker gen_servers, a coordinator, and a supervisor
-- [ ] CC → passes the Python checker; MSF → passes the Python checker
-- [ ] Emit metrics in the same schema; count bytes the way M1 defined
-- [ ] Same straggler hook as Ray
-- [ ] EUnit tests for the pure functions (parsing, local compute steps)
-- [ ] Optional/later: run across two Erlang nodes (distributed Erlang)
+- [x] Erlang sprint first: work through the LYSE chapters listed below, writing small throwaway modules in the shell
+- [x] Read the M1 graph format and run the partitioner (in Erlang, or reuse the Python partitioner's output; decide and record why)
+- [x] Worker gen_servers, a coordinator, and a supervisor
+- [x] CC → passes the Python checker; MSF → passes the Python checker
+- [x] Emit metrics in the same schema; count bytes the way M1 defined
+- [x] Same straggler hook as Ray
+- [x] EUnit tests for the pure functions (parsing, local compute steps)
+- [x] Optional/later: run across two Erlang nodes (distributed Erlang) (works: tested with 3 nodes on one host, see docs/rce.md)
 
 **Questions**
 1. `gen_server:call` or `cast` for the boundary exchange and the barrier? What does each give you and what does each risk?
@@ -196,11 +196,11 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** trustworthy, comparable measurements from all four implementations.
 
 **Tasks**
-- [ ] Verify that both runtimes record the same metrics, in the same units, at the same points in the round
-- [ ] Partitioning time, algorithm time, rounds, per-worker compute time, messages and bytes per round
-- [ ] Load-balance metric: per-worker compute time, max/mean ratio
-- [ ] Straggler experiment switch: which worker, how much delay, which rounds
-- [ ] A small schema validator that rejects malformed metrics files
+- [x] Verify that both runtimes record the same metrics, in the same units, at the same points in the round
+- [x] Partitioning time, algorithm time, rounds, per-worker compute time, messages and bytes per round
+- [x] Load-balance metric: per-worker compute time, max/mean ratio
+- [x] Straggler experiment switch: which worker, how much delay, which rounds
+- [x] A small schema validator that rejects malformed metrics files
 
 **Questions**
 1. Does your instrumentation itself change the timings? How would you check?
@@ -219,11 +219,11 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** one command per experiment, reproducible from a seed, run at scale.
 
 **Tasks**
-- [ ] Experiment configs (graph family, sizes, seeds, worker counts, delay settings, repeats)
-- [ ] `make` targets (or a runner script): generate → run all implementations → check → collect metrics
-- [ ] Repeats per configuration, plus warm-up runs to discard
+- [x] Experiment configs (graph family, sizes, seeds, worker counts, delay settings, repeats)
+- [x] `make` targets (or a runner script): generate → run all implementations → check → collect metrics
+- [x] Repeats per configuration, plus warm-up runs to discard
 - [ ] Find out how RCE schedules jobs, and get Ray (multi-node) and Erlang (multi-node) running there
-- [ ] Run the experiments from the proposal: increasing size, skewed degree, disconnected, Ray vs Erlang, delayed worker
+- [ ] Run the experiments from the proposal: increasing size, skewed degree, disconnected, Ray vs Erlang, delayed worker (laptop scale done; RCE scale pending)
 
 **Questions**
 1. How many repeats are enough? Will you report the mean or the median, and with what spread?
@@ -244,10 +244,10 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 **Goal:** claims backed by the numbers.
 
 **Tasks**
-- [ ] Analysis notebook or script: metrics → tables and plots
-- [ ] One plot per row of the proposal's "Measurements and expected findings" table
-- [ ] Compare each expected finding with what actually happened, and explain the differences
-- [ ] Write the report from `decisions.md` plus the results
+- [x] Analysis notebook or script: metrics → tables and plots
+- [x] One plot per row of the proposal's "Measurements and expected findings" table
+- [x] Compare each expected finding with what actually happened, and explain the differences
+- [x] Write the report from `decisions.md` plus the results
 
 **Questions**
 1. Which expected findings were wrong, and why? (Those usually make the most interesting part of the report.)

@@ -1,0 +1,58 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,left=16mm,right=16mm,top=12mm,bottom=12mm]{geometry}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{color}
+\usepackage{colortbl}
+\usepackage{amsmath,amssymb}
+
+% Highly readable vector font (Latin Modern Sans-Serif)
+% To switch to classic serif, simply comment out the \renewcommand line below.
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Color palette
+\definecolor{primary}{RGB}{15, 45, 90}
+\definecolor{secondary}{RGB}{40, 75, 125}
+\definecolor{headerbg}{RGB}{236, 242, 250}
+\definecolor{rulecolor}{RGB}{170, 190, 215}
+
+% Section styling
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}%
+  {-2.0ex \@plus -0.4ex \@minus -0.2ex}%
+  {0.9ex \@plus 0.2ex}%
+  {\normalfont\large\bfseries\color{primary}}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}%
+  {-1.5ex \@plus -0.3ex \@minus -0.2ex}%
+  {0.6ex \@plus 0.2ex}%
+  {\normalfont\normalsize\bfseries\color{secondary}}}
+\makeatother
+
+% Compact list environments
+\newenvironment{tightitemize}[1][3pt]{%
+  \begin{itemize}%
+  \setlength{\itemsep}{#1}%
+  \setlength{\parskip}{0pt}%
+  \setlength{\parsep}{0pt}%
+  \setlength{\topsep}{2.5pt}%
+  \setlength{\partopsep}{0pt}%
+  \setlength{\leftmargin}{16pt}%
+}{%
+  \end{itemize}%
+}
+
+\newenvironment{tightenumerate}[1][3pt]{%
+  \begin{enumerate}%
+  \setlength{\itemsep}{#1}%
+  \setlength{\parskip}{0pt}%
+  \setlength{\parsep}{0pt}%
+  \setlength{\topsep}{2.5pt}%
+  \setlength{\partopsep}{0pt}%
+  \setlength{\leftmargin}{16pt}%
+}{%
+  \end{enumerate}%
+}
+
