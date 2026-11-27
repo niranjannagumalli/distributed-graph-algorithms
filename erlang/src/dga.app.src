@@ -1,0 +1,10 @@
+{application, dga,
+ [{description, "Distributed connected components and Boruvka MSF (BSP on Erlang/OTP)"},
+  {vsn, "0.1.0"},
+  {registered, [dga_sup, dga_worker_sup]},
+  {mod, {dga_app, []}},
+  {applications, [kernel, stdlib]},
+  {env, []},
+  {modules, []},
+  {licenses, ["MIT"]}
+ ]}.

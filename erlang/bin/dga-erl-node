@@ -1,0 +1,10 @@
+#!/bin/sh
+# Start a worker node for multi-node runs:  erlang/bin/dga-erl-node NAME [COOKIE]
+# then run the coordinator with:
+#   DGA_ERL_FLAGS="-sname coord -setcookie COOKIE" erlang/bin/dga-erl cc g.txt --nodes NAME@host,...
+# Use -name instead of -sname (set DGA_ERL_NAMEFLAG=-name) across hosts with FQDNs.
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+EBIN="$DIR/_build/default/lib/dga/ebin"
+[ -d "$EBIN" ] || (cd "$DIR" && rebar3 compile >&2) || exit 1
+exec erl -noshell -noinput +sbwt none -pa "$EBIN" ${DGA_ERL_NAMEFLAG:--sname} "$1" \
+    -setcookie "${2:-dga}" -eval 'application:ensure_all_started(dga)'

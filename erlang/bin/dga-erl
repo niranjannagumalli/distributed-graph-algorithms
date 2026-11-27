@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run the Erlang implementation:  erlang/bin/dga-erl ALGO GRAPH [-k K] [...]
+# Extra VM flags (e.g. "-sname coord -setcookie dga" for multi-node runs) go in DGA_ERL_FLAGS.
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+EBIN="$DIR/_build/default/lib/dga/ebin"
+[ -d "$EBIN" ] || (cd "$DIR" && rebar3 compile >&2) || exit 1
+# shellcheck disable=SC2086
+exec erl -noshell -noinput +sbwt none -pa "$EBIN" $DGA_ERL_FLAGS -s dga_cli main -extra "$@"
