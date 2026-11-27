@@ -1,0 +1,59 @@
+# Increasing graph size: runtime (partitioning reported separately) and number of rounds.
+# ER graphs have average degree 8 and small diameter; grids have diameter ~2*sqrt(n), which
+# drives the number of label-propagation rounds.
+name = "size"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [8]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "er-1e3"
+family = "er"
+n = 250
+m = 1000
+quick = true
+
+[[graphs]]
+id = "er-1e4"
+family = "er"
+n = 2500
+m = 10000
+
+[[graphs]]
+id = "er-1e5"
+family = "er"
+n = 25000
+m = 100000
+
+[[graphs]]
+id = "er-1e6"
+family = "er"
+n = 250000
+m = 1000000
+
+[[graphs]]
+id = "er-1e7"
+family = "er"
+n = 2500000
+m = 10000000
+
+[[graphs]]
+id = "grid-1e3"
+family = "grid"
+n = 529
+m = 1012
+quick = true
+
+[[graphs]]
+id = "grid-1e4"
+family = "grid"
+n = 5041
+m = 9940
+
+[[graphs]]
+id = "grid-1e5"
+family = "grid"
+n = 50176
+m = 99904
