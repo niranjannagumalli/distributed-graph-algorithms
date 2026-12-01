@@ -49,6 +49,21 @@ def test_ray(ray_session, suite_graphs, name, algo, k):
     assert comm(rec) == comm(sim)
 
 
+@pytest.mark.parametrize("name", ["rmat", "union", "star"])
+@pytest.mark.parametrize("algo", ["cc", "msf"])
+def test_ray_edge_partitioner(ray_session, suite_graphs, name, algo):
+    p = str(suite_graphs[name])
+    rec, out = run("ray", p, algo, 4, "edge")
+    validate(rec)
+    assert rec["partitioner"] == "edge"
+    res = check(p, algo, out)
+    assert res.ok, res.message
+    sim, _ = run("sim", p, algo, 4, "edge")
+    assert comm(rec) == comm(sim)
+    assert [w["local_edges"] for w in rec["worker_info"]] == \
+           [w["local_edges"] for w in sim["worker_info"]]
+
+
 def test_ray_straggler(ray_session, suite_graphs):
     p = str(suite_graphs["path"])
     base, _ = run("ray", p, "cc", 2)
@@ -81,7 +96,7 @@ def run_erl(tmp_path, graph, algo, k, scheme="hash", extra=()):
 @needs_erl
 @pytest.mark.parametrize("name", GRAPHS)
 @pytest.mark.parametrize("algo", ["cc", "msf"])
-@pytest.mark.parametrize("k,scheme", [(1, "hash"), (3, "hash"), (4, "block")])
+@pytest.mark.parametrize("k,scheme", [(1, "hash"), (3, "hash"), (4, "block"), (5, "edge")])
 def test_erlang(erl_built, tmp_path, suite_graphs, name, algo, k, scheme):
     p = suite_graphs[name]
     rec, out = run_erl(tmp_path, p, algo, k, scheme)

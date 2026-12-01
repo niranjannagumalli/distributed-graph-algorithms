@@ -8,7 +8,7 @@ import numpy as np
 
 from . import metrics as M
 from .graphio import read_graph, write_cc, write_msf, sort_msf
-from .partition import partition
+from .partition import partition, resolve
 
 
 def assemble(algo: str, n: int, results: list):
@@ -31,13 +31,14 @@ def result_summary(algo: str, output) -> dict:
 
 def run(impl: str, graph_path: str, algo: str, workers: int, partitioner: str = "hash",
         straggler: dict | None = None, out: str | None = None, metrics_path: str | None = None,
-        native_bytes: bool = True, tags: dict | None = None):
+        native_bytes: bool = True, tags: dict | None = None, vertex_cost: int = 0):
     t_all = time.perf_counter()
     t0 = time.perf_counter()
     g = read_graph(graph_path, validate=False)
     load_s = time.perf_counter() - t0
     t0 = time.perf_counter()
-    parts = partition(g, workers, partitioner)
+    scheme = resolve(g, workers, partitioner, vertex_cost)        # `edge` needs the degrees: timed here
+    parts = partition(g, workers, scheme)
     partition_s = time.perf_counter() - t0
     if impl == "sim":
         from . import sim as backend
@@ -45,7 +46,7 @@ def run(impl: str, graph_path: str, algo: str, workers: int, partitioner: str = 
         from . import ray_impl as backend
     else:
         raise ValueError(impl)
-    r = backend.execute(g.n, parts, algo, workers, partitioner, straggler=straggler,
+    r = backend.execute(g.n, parts, algo, workers, scheme, straggler=straggler,
                         native=native_bytes)
     output = assemble(algo, g.n, r["results"])
     total_s = time.perf_counter() - t_all
@@ -57,6 +58,8 @@ def run(impl: str, graph_path: str, algo: str, workers: int, partitioner: str = 
         counts=r["counts"], worker_info=r["worker_info"], steps=r["steps"],
         result=result_summary(algo, output),
         env=M.env_info(impl, r["runtime_version"]))
+    if partitioner == "edge":
+        rec["vertex_cost"] = vertex_cost
     if tags:
         rec["tags"] = tags
     if out:

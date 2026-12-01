@@ -46,11 +46,14 @@ def graph_file(spec: dict) -> Path:
     return p
 
 
-def run_erlang(graph: Path, algo: str, k: int, scheme: str, straggler, out: Path) -> dict:
+def run_erlang(graph: Path, algo: str, k: int, scheme: str, straggler, out: Path,
+               vertex_cost: int = 0) -> dict:
     with tempfile.TemporaryDirectory() as td:
         met = Path(td) / "m.jsonl"
         cmd = [str(DGA_ERL), algo, str(graph), "-k", str(k), "-p", scheme, "-o", str(out),
                "--metrics", str(met)]
+        if scheme == "edge":
+            cmd += ["--vertex-cost", str(vertex_cost)]
         if straggler:
             cmd += ["--straggler", str(straggler["worker"]), "--delay-ms", str(straggler["delay_ms"])]
         if os.environ.get("DGA_ERL_NODES"):
@@ -61,16 +64,16 @@ def run_erlang(graph: Path, algo: str, k: int, scheme: str, straggler, out: Path
         return json.loads(met.read_text().splitlines()[-1])
 
 
-def run_python(impl, graph, algo, k, scheme, straggler, out):
+def run_python(impl, graph, algo, k, scheme, straggler, out, vertex_cost=0):
     from .runner import run
-    rec, _ = run(impl, str(graph), algo, k, scheme, straggler, str(out))
+    rec, _ = run(impl, str(graph), algo, k, scheme, straggler, str(out), vertex_cost=vertex_cost)
     return rec
 
 
-def run_one(impl, graph, algo, k, scheme, straggler, out):
+def run_one(impl, graph, algo, k, scheme, straggler, out, vertex_cost=0):
     if impl == "erlang":
-        return run_erlang(graph, algo, k, scheme, straggler, out)
-    return run_python(impl, graph, algo, k, scheme, straggler, out)
+        return run_erlang(graph, algo, k, scheme, straggler, out, vertex_cost)
+    return run_python(impl, graph, algo, k, scheme, straggler, out, vertex_cost)
 
 
 def load_config(path) -> dict:
@@ -79,7 +82,7 @@ def load_config(path) -> dict:
     cfg.setdefault("name", Path(path).stem)
     for key, default in (("algos", ["cc", "msf"]), ("impls", ["ray", "erlang"]), ("workers", [8]),
                          ("partitioners", ["hash"]), ("delays_ms", [0]), ("straggler_worker", 0),
-                         ("repeats", 3), ("warmup", 1)):
+                         ("repeats", 3), ("warmup", 1), ("vertex_costs", [0])):
         cfg.setdefault(key, default)
     return cfg
 
@@ -99,19 +102,23 @@ def main(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.toml").write_bytes(Path(args.config).read_bytes())
     metrics_path = out_dir / "metrics.jsonl"
-    combos = list(itertools.product(graphs, cfg["algos"], impls, cfg["workers"],
-                                    cfg["partitioners"], cfg["delays_ms"]))
+    # vertex_costs only matter for the edge partitioner: other schemes run once (cost 0)
+    combos = [(g, a, i, k, p, d, c) for g, a, i, k, p, d, c in itertools.product(
+                  graphs, cfg["algos"], impls, cfg["workers"], cfg["partitioners"],
+                  cfg["delays_ms"], cfg["vertex_costs"])
+              if p == "edge" or c == cfg["vertex_costs"][0]]
     print(f"[{cfg['name']}] {len(combos)} configurations x ({warmup} warm-up + {repeats} runs)",
           flush=True)
     failures = 0
     with tempfile.TemporaryDirectory() as td:
-        for i, (gspec, algo, impl, k, scheme, delay) in enumerate(combos):
+        for i, (gspec, algo, impl, k, scheme, delay, vcost) in enumerate(combos):
             graph = graph_file(gspec)
             reference(graph, algo)                     # oracle answer cached next to the graph
             straggler = {"worker": cfg["straggler_worker"] % k, "delay_ms": float(delay)} if delay else None
             out = Path(td) / f"out.{algo}"
             for rep in range(-warmup, repeats):
-                rec = run_one(impl, graph, algo, k, scheme, straggler, out)
+                rec = run_one(impl, graph, algo, k, scheme, straggler, out,
+                              vcost if scheme == "edge" else 0)
                 res = check(graph, algo, out)
                 if not res.ok:
                     failures += 1
@@ -126,7 +133,8 @@ def main(args) -> int:
                 M.validate(rec)
                 M.append_jsonl(metrics_path, rec)
             t = rec["timings"]
-            print(f"  [{i + 1}/{len(combos)}] {gspec['id']} {algo} {impl} k={k} {scheme} delay={delay}: "
+            print(f"  [{i + 1}/{len(combos)}] {gspec['id']} {algo} {impl} k={k} {scheme}"
+                  f"{f'(c={vcost})' if scheme == 'edge' else ''} delay={delay}: "
                   f"algo={t['algo_s']:.3f}s supersteps={rec['supersteps']} {'ok' if res.ok else 'FAIL'}",
                   flush=True)
     print(f"[{cfg['name']}] wrote {metrics_path}" + (f" ({failures} CHECK FAILURES)" if failures else ""))

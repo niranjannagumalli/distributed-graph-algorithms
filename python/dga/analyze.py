@@ -40,7 +40,20 @@ def load(dirs) -> tuple[pd.DataFrame, list[dict]]:
         if p.exists():
             recs += load_jsonl(p)
     rows = [derive(r) for r in recs]
-    return pd.DataFrame(rows), recs
+    df = pd.DataFrame(rows)
+    if not df.empty:
+        df["part"] = [part_label(r) for r in recs]
+    return df, recs
+
+
+# partitioner as shown in tables and figures: the edge scheme with a vertex cost is "edge-w"
+PARTS = ("hash", "block", "edge", "edge-w")
+
+
+def part_label(rec: dict) -> str:
+    if rec["partitioner"] == "edge" and rec.get("vertex_cost", 0) > 0:
+        return "edge-w"
+    return rec["partitioner"]
 
 
 def med(df: pd.DataFrame, keys, cols) -> pd.DataFrame:
@@ -164,26 +177,44 @@ def fig_skew(df, recs, out):
     d = df[df.experiment == "skew"]
     if d.empty:
         return
-    cols = ["algo_s", "compute_max_mean", "messages_max_mean", "edges_max_mean", "supersteps"]
+    cols = ["algo_s", "compute_max_mean", "messages_max_mean", "edges_max_mean",
+            "vertices_max_mean", "supersteps"]
     d = d.assign(size=d["g_m"] if "g_m" in d else d["m"])   # configured size (BA's actual m differs)
-    s = med(d, ["graph_id", "family", "size", "algo", "impl", "partitioner"], cols)
-    table(s[["graph_id", "algo", "impl", "partitioner", "algo_s", "compute_max_mean",
-             "edges_max_mean", "messages_max_mean", "supersteps"]], out, "skew")
+    s = med(d, ["graph_id", "family", "size", "algo", "impl", "part", "vertex_cost"], cols)
+    s["part"] = pd.Categorical(s["part"], [p for p in PARTS if p in set(s["part"])], ordered=True)
+    s = s.sort_values(["graph_id", "algo", "impl", "part"])
+    table(s[["graph_id", "algo", "impl", "part", "vertex_cost", "algo_s", "compute_max_mean",
+             "edges_max_mean", "vertices_max_mean", "messages_max_mean", "supersteps"]]
+          .rename(columns={"part": "partitioner"}), out, "skew")
+    parts = list(s["part"].cat.categories)
+
+    # one row per case, one column per partitioner (compute max/mean), and the gain of edge-w
+    w = s.pivot_table(index=["graph_id", "algo", "impl"], columns="part", values="compute_max_mean",
+                      observed=True)[parts].reset_index()
+    w.columns.name = None
+    if {"edge", "edge-w"} <= set(parts):
+        w["edge_to_edge_w"] = [f"{100 * (b / a - 1):+.0f}%" for a, b in zip(w["edge"], w["edge-w"])]
+    table(w, out, "skew_compare")
+
     big = s["size"].max()
     s = s[s["size"] == big]
     fams = [f for f in ("er", "ba", "rmat") if f in set(s.family)]
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8), sharey=True)
+    groups = [(f, p) for f in fams for p in parts]
+    wide = len(groups) > 6                       # three or more partitioners: one panel per row
+    fig, axes = plt.subplots(2 if wide else 1, 1 if wide else 2,
+                             figsize=(7.2, 5.4 if wide else 2.8), sharey=True)
+    if wide:
+        fig.subplots_adjust(hspace=0.6)          # room for the two-line tick labels
     for ax, algo in zip(axes, ["cc", "msf"]):
-        groups = [(f, p) for f in fams for p in ("hash", "block")]
         xs = np.arange(len(groups))
         wdt = 0.38
         for j, impl in enumerate(("ray", "erlang")):
             vals = []
             for f, p in groups:
-                r = s[(s.family == f) & (s.partitioner == p) & (s.algo == algo) & (s.impl == impl)]
+                r = s[(s.family == f) & (s.part == p) & (s.algo == algo) & (s.impl == impl)]
                 vals.append(r.compute_max_mean.iloc[0] if len(r) else np.nan)
             ax.bar(xs + (j - 0.5) * (wdt + 0.02), vals, wdt, color=IMPL_COLOR[impl], label=label(impl))
-        ex = [s[(s.family == f) & (s.partitioner == p) & (s.algo == algo)].edges_max_mean.max() for f, p in groups]
+        ex = [s[(s.family == f) & (s.part == p) & (s.algo == algo)].edges_max_mean.max() for f, p in groups]
         ax.scatter(xs, ex, marker="_", s=250, color=INK, zorder=3, label="edges max/mean")
         ax.set_xticks(xs, [f"{f.upper()}\n{p}" for f, p in groups])
         ax.axhline(1, color=INK2, lw=0.8)
@@ -192,15 +223,24 @@ def fig_skew(df, recs, out):
     legend_below(fig, axes[0], 3)
     save(fig, out, "skew_balance")
 
-    # per-worker view for the skewed graph, hash vs block
+    fig_skew_runtime(d[d["size"] == big], parts, out)
+
+    # per-worker view for the skewed graph, one panel per partitioner
     pick = [r for r in recs if r.get("tags", {}).get("experiment") == "skew"
             and r["tags"].get("g_m", r["m"]) == big
             and r["tags"]["family"] == "rmat" and r["algo"] == "cc" and r["tags"]["repeat"] == 0]
     if pick:
-        fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.6), sharey=True)
-        for ax, part in zip(axes, ("hash", "block")):
+        pparts = [p for p in PARTS if any(part_label(x) == p for x in pick)]
+        ncol = 2 if len(pparts) == 4 else len(pparts)
+        nrow = -(-len(pparts) // ncol)
+        fig, axes = plt.subplots(nrow, ncol, figsize=(3.6 * ncol, 2.6 * nrow), sharey=True,
+                                 squeeze=False)
+        if nrow > 1:
+            fig.subplots_adjust(hspace=0.55)
+        axes = axes.ravel()
+        for ax, part in zip(axes, pparts):
             for j, impl in enumerate(("ray", "erlang")):
-                r = [x for x in pick if x["partitioner"] == part and x["impl"] == impl]
+                r = [x for x in pick if part_label(x) == part and x["impl"] == impl]
                 if not r:
                     continue
                 r = r[0]
@@ -211,11 +251,99 @@ def fig_skew(df, recs, out):
             edges = np.array([w["local_edges"] for w in r["worker_info"]])
             ax.plot(np.arange(k), edges / edges.mean(), color=INK, marker="_", ls="none", ms=14,
                     label="local edges")
+            verts = np.array([w["owned_vertices"] for w in r["worker_info"]])
+            ax.plot(np.arange(k), verts / verts.mean(), color=INK2, marker=".", ls="none", ms=7,
+                    label="owned vertices")
             ax.axhline(1, color=INK2, lw=0.8)
             ax.set_title(f"R-MAT CC, {part} partitioning"), ax.set_xlabel("worker")
+        for ax in axes[len(pparts):]:
+            ax.set_visible(False)
         axes[0].set_ylabel("relative to mean")
-        legend_below(fig, axes[0], 3)
+        if nrow > 1:
+            axes[ncol].set_ylabel("relative to mean")
+        legend_below(fig, axes[0], 4)
         save(fig, out, "skew_per_worker")
+
+
+def fig_skew_runtime(d, parts, out):
+    """Algorithm time of each partitioner relative to hash on the same graph, algorithm and
+    runtime: every repeat is divided by hash's median; bars = median, whiskers = min..max."""
+    if "hash" not in parts:
+        return
+    base = d[d.part == "hash"].groupby(["graph_id", "algo", "impl"]).algo_s.median().rename("hash_s")
+    d = d.join(base, on=["graph_id", "algo", "impl"])
+    d = d.assign(rel=d.algo_s / d.hash_s)
+    s = med(d, ["graph_id", "family", "algo", "impl", "part"], ["rel", "algo_s"])
+    others = [p for p in parts if p != "hash"]
+    t = s[s.part.isin(others)].copy()
+    t["part"] = pd.Categorical(t["part"], others, ordered=True)
+    table(t.sort_values(["graph_id", "algo", "impl", "part"])[
+        ["graph_id", "algo", "impl", "part", "algo_s", "rel", "rel_lo", "rel_hi"]]
+          .rename(columns={"part": "partitioner", "rel": "time_vs_hash"}), out, "skew_runtime")
+
+    fams = [f for f in ("er", "ba", "rmat") if f in set(s.family)]
+    groups = [(f, p) for f in fams for p in others]
+    fig, axes = plt.subplots(2, 1, figsize=(7.2, 5.6), sharey=True)
+    fig.subplots_adjust(hspace=0.6)
+    xs = np.arange(len(groups))
+    wdt = 0.38
+    for ax, algo in zip(axes, ["cc", "msf"]):
+        for j, impl in enumerate(("ray", "erlang")):
+            rows = [s[(s.family == f) & (s.part == p) & (s.algo == algo) & (s.impl == impl)]
+                    for f, p in groups]
+            y = np.array([r.rel.iloc[0] if len(r) else np.nan for r in rows])
+            lo = np.array([r.rel_lo.iloc[0] if len(r) else np.nan for r in rows])
+            hi = np.array([r.rel_hi.iloc[0] if len(r) else np.nan for r in rows])
+            x = xs + (j - 0.5) * (wdt + 0.02)
+            ax.bar(x, y, wdt, color=IMPL_COLOR[impl], label=label(impl))
+            ax.errorbar(x, y, yerr=np.vstack([y - lo, hi - y]), fmt="none", ecolor=INK,
+                        elinewidth=0.8, capsize=1.5)
+            for xi, yi, hii in zip(x, y, hi):
+                if np.isfinite(yi):
+                    ax.text(xi, hii + 0.03, f"{yi:.2f}", ha="center", va="bottom", fontsize=6,
+                            color=INK2)
+        ax.axhline(1, color=INK, lw=1, label="hash = 1")
+        for b in range(1, len(fams)):               # separate the graph families
+            ax.axvline(b * len(others) - 0.5, color=GRID, lw=1)
+        ax.set_xticks(xs, [f"{f.upper()}\n{p}" for f, p in groups])
+        ax.set_title(f"{algo.upper()}: algorithm time relative to hash (lower is faster)")
+        ax.set_ylim(0, None)
+    axes[0].set_ylabel("time / hash time")
+    axes[1].set_ylabel("time / hash time")
+    legend_below(fig, axes[1], 3)
+    save(fig, out, "skew_runtime")
+
+
+def fig_vertex_cost(df, out):
+    """Edge partitioner with per-vertex cost c: balance and time against c, hash as reference."""
+    d = df[df.experiment == "vertex_cost"]
+    if d.empty:
+        return
+    s = med(d, ["graph_id", "family", "algo", "impl", "part", "vertex_cost"],
+            ["compute_max_mean", "algo_s", "edges_max_mean", "vertices_max_mean"])
+    s = s.sort_values(["graph_id", "algo", "impl", "part", "vertex_cost"])
+    table(s[["graph_id", "algo", "impl", "part", "vertex_cost", "compute_max_mean", "edges_max_mean",
+             "vertices_max_mean", "algo_s"]].rename(columns={"part": "partitioner"}), out, "vertex_cost")
+    e = s[s.part.isin(["edge", "edge-w"])]
+    gids = [g for g in ("skew-rmat-1e6", "skew-ba-1e6") if g in set(s.graph_id)]
+    fig, axes = plt.subplots(1, len(gids), figsize=(3.6 * len(gids), 2.8), sharey=True, squeeze=False)
+    axes = axes[0]
+    for ax, gid in zip(axes, gids):
+        for algo in ("cc", "msf"):
+            for impl in ("ray", "erlang"):
+                x = e[(e.graph_id == gid) & (e.algo == algo) & (e.impl == impl)]
+                if x.empty:
+                    continue
+                ax.plot(x.vertex_cost, x.compute_max_mean, color=IMPL_COLOR[impl], marker=IMPL_MARK[impl],
+                        ls=ALGO_STYLE[algo], lw=1.5, label=label(impl, algo))
+        h = s[(s.graph_id == gid) & (s.part == "hash")].compute_max_mean.median()
+        ax.axhline(h, color=INK, lw=1, ls=":", label="hash (median)")
+        ax.set_xscale("symlog", linthresh=2)
+        ax.set_xticks(sorted(e.vertex_cost.unique()), [str(c) for c in sorted(e.vertex_cost.unique())])
+        ax.set_title(f"{gid}, edge partitioner, k = 8"), ax.set_xlabel("vertex cost c")
+    axes[0].set_ylabel("compute max / mean")
+    legend_below(fig, axes[0], 3)
+    save(fig, out, "vertex_cost")
 
 
 def fig_disconnected(df, out):
@@ -304,6 +432,7 @@ def main(args) -> int:
         print(f"WARNING: {int((~df.check.astype(bool)).sum())} runs failed the correctness check")
     fig_size(df, out)
     fig_skew(df, recs, out)
+    fig_vertex_cost(df, out)
     fig_disconnected(df, out)
     fig_straggler(df, out)
     fig_workers(df, out)

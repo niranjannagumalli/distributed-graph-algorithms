@@ -3,7 +3,7 @@
 This project implements connected components (min-label propagation) and the minimum spanning forest (Borůvka) as Bulk-Synchronous-Parallel programs, on **Ray** and on **Erlang/OTP**. A single-process **simulator** shares the same worker code as the Ray version. All implementations:
 
 - read the same graph files
-- use the same hash/block partitioner
+- use the same partitioners (hash, block, edge-balanced ranges)
 - exchange the same batched messages
 - use the same counting-based barrier and termination detection
 - write the same metrics schema

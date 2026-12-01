@@ -2,14 +2,14 @@
 -include_lib("eunit/include/eunit.hrl").
 
 %% End-to-end on the hand-made fixture (tests/fixtures/tiny.txt): CC labels and the MSF,
-%% for several worker counts and both partitioners.
+%% for several worker counts and every partitioner.
 %% rebar3 runs EUnit with the erlang/ directory as the working directory.
 fixture() -> filename:absname("../tests/fixtures/tiny.txt").
 
 tiny_test_() ->
     {setup, fun() -> {ok, _} = application:ensure_all_started(dga) end,
      [{lists:flatten(io_lib:format("~p k=~b ~p", [A, K, S])), fun() -> check(A, K, S) end}
-      || A <- [cc, msf], K <- [1, 2, 3, 5, 9], S <- [hash, block]]}.
+      || A <- [cc, msf], K <- [1, 2, 3, 5, 9], S <- [hash, block, edge]]}.
 
 check(Algo, K, Scheme) ->
     R = dga_coord:run(#{graph => fixture(), algo => Algo, workers => K, scheme => Scheme}),

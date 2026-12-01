@@ -62,7 +62,7 @@ def _group(dest: np.ndarray, k: int, arrays: tuple) -> dict:
 
 
 class Worker:
-    def __init__(self, wid: int, k: int, n: int, scheme: str, algo: str,
+    def __init__(self, wid: int, k: int, n: int, scheme, algo: str,
                  src: np.ndarray, dst: np.ndarray, w: np.ndarray):
         self.wid, self.k, self.n, self.scheme, self.algo = wid, k, n, scheme, algo
         owned = owned_vertices(wid, k, scheme, n)

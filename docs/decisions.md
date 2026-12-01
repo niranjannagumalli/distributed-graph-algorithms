@@ -85,10 +85,12 @@ Design: `python/dga/worker.py` holds all per-partition logic; the simulator (`si
 6. **Hash vs block partitioning.**
    - Hash balances vertex counts almost perfectly (max/mean < 1.02 in tests) and, for random-id graphs, balances edges as well. It cuts about (1 − 1/k) of all edges.
    - Block (ranges) keeps nearby ids together. It cuts far fewer edges when ids carry locality (paths, grids) but piles high-degree vertices onto one worker for R-MAT, whose hubs have small ids.
-   - The skew experiment measures this.
+   - Edge-balanced ranges (`edge`, added after M8) keep block's contiguous ranges but place the k−1 cuts on running degree totals, so every worker gets about 2m/k directed edges. Workers holding hubs get fewer vertices. Owners are found by binary search over k+1 range starts, so no per-vertex lookup table is shipped. We chose this over greedy degree-sorted assignment, which balances just as well but has no closed-form owner and would need an n-entry table on every worker. Component records still follow vertex ids, so as Borůvka labels become small ids, that work leans toward the low-id workers, as with block.
+   - Balancing edges alone over-corrects: on R-MAT the worker with the low-degree tail then owns about 3.4× the mean number of vertices, and CC, which also does per-vertex work, becomes as unbalanced on that worker as block was on the hub worker (compute max/mean 1.65). `--vertex-cost c` makes each vertex weigh deg + c. `experiments/vertex_cost.toml` swept c ∈ {0, 2, 4, 8, 16, 32} on R-MAT and BA: c = 4 gave the best balance for both CC and MSF on both runtimes (geometric mean of compute max/mean 1.12, against 1.26 at c = 0, 1.08 for hash and 1.76 for block). The analysis calls this `edge-w`; the default stays c = 0 so `edge` keeps meaning "balance edges".
+   - The skew experiment measures all four.
 
 **Correctness evidence.**
-- `tests/test_sim.py`: 12 graph families/cases plus the hand-made fixture, × k ∈ {1, 2, 3, 7} × {hash, block}, exact CC labels and exact MSF edge sets, and 25 random tie-heavy unions.
+- `tests/test_sim.py`: 12 graph families/cases plus the hand-made fixture, × k ∈ {1, 2, 3, 7} × {hash, block, edge}, exact CC labels and exact MSF edge sets, and 25 random tie-heavy unions.
 - `tests/test_runtimes.py`: the same for Ray and Erlang, plus a **per-superstep equality check**. For every superstep, the active count, messages, bytes and local items must be identical in the simulator, Ray and Erlang.
 
 # M4: Ray

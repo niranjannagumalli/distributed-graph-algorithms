@@ -1,0 +1,24 @@
+# Edge-balanced partitioner: per-vertex cost c (each vertex weighs degree + c) on the skewed
+# graphs, against hash and block in the same session. c = 0 balances edges only; a large c
+# tends to block. Look at compute max/mean and algo_s per c, for CC and MSF.
+name = "vertex_cost"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [8]
+partitioners = ["hash", "block", "edge"]
+vertex_costs = [0, 2, 4, 8, 16, 32]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "skew-rmat-1e6"
+family = "rmat"
+n = 131072
+m = 1000000
+quick = true
+
+[[graphs]]
+id = "skew-ba-1e6"
+family = "ba"
+n = 131072
+m = 1000000
