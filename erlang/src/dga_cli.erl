@@ -1,6 +1,6 @@
 %% @doc Command-line entry point (used by erlang/bin/dga-erl).
 %%
-%%   dga-erl ALGO GRAPH [-k K] [-p hash|block] [--straggler W --delay-ms MS]
+%%   dga-erl ALGO GRAPH [-k K] [-p hash|block|edge [--vertex-cost C]] [--straggler W --delay-ms MS]
 %%           [-o OUT] [--metrics FILE.jsonl] [--nodes n1@host,n2@host]
 %%
 %% Writes the same output files and the same metrics record (schema dga-metrics/1) as the
@@ -64,8 +64,12 @@ parse_args([F, V | T], O, P) when F =:= "-k"; F =:= "--workers" ->
     parse_args(T, O#{workers => list_to_integer(V)}, P);
 parse_args([F, V | T], O, P) when F =:= "-p"; F =:= "--partitioner" ->
     S = list_to_existing_atom(V),
-    lists:member(S, [hash, block]) orelse error({bad_partitioner, V}),
+    lists:member(S, [hash, block, edge]) orelse error({bad_partitioner, V}),
     parse_args(T, O#{scheme => S}, P);
+parse_args(["--vertex-cost", V | T], O, P) ->
+    C = list_to_integer(V),
+    C >= 0 orelse error({bad_vertex_cost, V}),
+    parse_args(T, O#{vertex_cost => C}, P);
 parse_args(["--straggler", V | T], O, P) -> parse_args(T, O#{straggler_w => list_to_integer(V)}, P);
 parse_args(["--delay-ms", V | T], O, P) -> parse_args(T, O#{delay_ms => to_num(V)}, P);
 parse_args([F, V | T], O, P) when F =:= "-o"; F =:= "--out" -> parse_args(T, O#{out => V}, P);
@@ -99,15 +103,19 @@ record(Opts, R) ->
                     none -> null;
                     {W, D} -> #{worker => W, delay_ms => D}
                 end,
-    #{schema => <<"dga-metrics/1">>, impl => <<"erlang">>,
-      algo => atom_to_binary(maps:get(algo, Opts)),
-      graph => unicode:characters_to_binary(maps:get(graph, Opts)),
-      n => N, m => M, workers => maps:get(workers, Opts),
-      partitioner => atom_to_binary(maps:get(scheme, Opts)), straggler => Straggler,
-      timings => T#{total_s => maps:get(total_s, R)},
-      supersteps => maps:get(supersteps, C), phases => maps:get(phases, C),
-      worker_info => Info, steps => Steps, result => maps:get(result, R),
-      env => env()}.
+    Rec = #{schema => <<"dga-metrics/1">>, impl => <<"erlang">>,
+            algo => atom_to_binary(maps:get(algo, Opts)),
+            graph => unicode:characters_to_binary(maps:get(graph, Opts)),
+            n => N, m => M, workers => maps:get(workers, Opts),
+            partitioner => atom_to_binary(maps:get(scheme, Opts)), straggler => Straggler,
+            timings => T#{total_s => maps:get(total_s, R)},
+            supersteps => maps:get(supersteps, C), phases => maps:get(phases, C),
+            worker_info => Info, steps => Steps, result => maps:get(result, R),
+            env => env()},
+    case maps:get(scheme, Opts) of
+        edge -> Rec#{vertex_cost => maps:get(vertex_cost, Opts, 0)};
+        _ -> Rec
+    end.
 
 env() ->
     #{host => list_to_binary(net_adm:localhost()), runtime => <<"erlang">>,

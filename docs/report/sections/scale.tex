@@ -1,6 +1,6 @@
 \section{Results at scale}
 \label{sec:scale}
-We did not get access to the RCE cluster. Instead, we repeated every experiment on one large shared machine (``planck''), with the same configuration files and no size cap, so the $10^7$-edge graphs are included. Two new experiments use the extra cores: worker scaling up to $k=64$, and an emulation of two nodes.
+We did not get access to the RCE cluster. Instead, we repeated every experiment on one large shared machine (``planck''), with the same configuration files (except that the skew runs predate the edge-balanced partitioners) and no size cap, so the $10^7$-edge graphs are included. Two new experiments use the extra cores: worker scaling up to $k=64$, and an emulation of two nodes.
 \begin{tightitemize}
   \item \textbf{Machine.} 2 $\times$ AMD EPYC 9365: 72 cores and 144 hardware threads in two sockets, with 2 NUMA nodes and 377\,GB RAM. The OS is Ubuntu 24.04. The software versions are identical to the laptop runs (Python 3.14.7, Ray 2.60.1, OTP 27.2 / ERTS 15.2).
   \item \textbf{Shared, not exclusive.} Other users were logged in, so every run records the host's 1-minute load average. The median was 4.1. All 88 runs above 8 directly follow one of our own runs with $k\ge16$, because the load average lags behind. We found no sign of interference from other users' jobs.
@@ -54,11 +54,12 @@ ER $10^7$ & Ray    & 11 & 3.2\,s  & 1.07\,s & 121 (9) & 5.7\,s  & 5.91\,s \\
 \end{tightitemize}
 
 \subsection{Skew at $10^7$ edges}
+These runs predate the \emph{edge} and \emph{edge-w} partitioners, so only hash and block were run at this scale (configuration in \texttt{results-planck/skew/config.toml}).
 \begin{tightitemize}
   \item \textbf{Hash partitioning stays balanced:} on R-MAT-$10^7$ the edge max/mean is 1.015, and the compute max/mean is $\le$1.05 for Erlang and $\le$1.22 for Ray.
   \item \textbf{Block partitioning now hurts both runtimes equally.} Worker 0 again stores 3.4$\times$ the mean number of edges.
   \begin{tightitemize}[1.5pt]
-    \item The compute imbalance follows the edges for Erlang (2.8--2.9$\times$) and now also for Ray (3.2--3.5$\times$). On the laptop at $10^6$ edges, Ray showed only 1.5--2.2$\times$, because NumPy's fixed per-call costs diluted the imbalance; with ten times as many edges per call, they no longer do.
+    \item The compute imbalance follows the edges for Erlang (2.8--2.9$\times$) and now also for Ray (3.2--3.5$\times$). On the laptop at $10^6$ edges, Ray showed only 1.4--2.2$\times$, because NumPy's fixed per-call costs diluted the imbalance; with ten times as many edges per call, they no longer do.
     \item Block partitioning makes Erlang 2.4$\times$ slower (CC and MSF) and Ray 2.2$\times$ (CC) to 2.8$\times$ (MSF).
   \end{tightitemize}
 \end{tightitemize}

@@ -53,17 +53,31 @@ Both runtimes send identical messages, so Fig.~\ref{fig:ray_vs_erlang} isolates 
 \end{tightitemize}
 
 \subsection{Skewed degrees and load balance}
+Four partitioners are compared: \emph{hash}; \emph{block} (equal id ranges); \emph{edge} (id ranges cut so every worker stores the same number of edges); and \emph{edge-w} (the same, but every vertex weighs its degree $+\,c$ with $c=4$). All four were run in one session.
 \fig{skew_balance}{0.86}{Load balance: max/mean of per-worker compute time (bars) and of stored edges (black ticks), for $m=10^6$ and $k=8$.}
-\fig{skew_per_worker}{0.86}{Per-worker compute time and edge count for R-MAT CC, relative to the mean.}
+\fig{skew_per_worker}{0.86}{Per-worker compute time, stored edges and owned vertices for R-MAT CC, relative to the mean.}
 
 \begin{tightitemize}
-  \item \textbf{Hash partitioning stays balanced even on skewed graphs.} On R-MAT and BA, edges max/mean $\le1.02$ and compute max/mean $\le1.09$. At this scale the heaviest hub holds far fewer edges than a worker's share ($2m/k$), and hashing scatters the hubs.
+  \item \textbf{Hash partitioning stays balanced even on skewed graphs.} On R-MAT and BA, edges max/mean $\le1.02$ and compute max/mean $\le1.17$. At this scale the heaviest hub holds far fewer edges than a worker's share ($2m/k$), and hashing scatters the hubs.
   \item \textbf{Block partitioning is the one that suffers.} R-MAT puts its hubs at small ids, so worker 0 stores 3.4$\times$ the mean number of edges.
   \begin{tightitemize}[1.5pt]
-    \item Its compute time is 2.5$\times$ the mean for Erlang (CC and MSF) and 1.5--2.2$\times$ for Ray.
+    \item Its compute time is 2.5$\times$ the mean for Erlang (CC and MSF) and 1.4--2.2$\times$ for Ray.
     \item Erlang suffers more because its compute is proportional to edges. NumPy's fixed per-call overheads dilute the imbalance in Ray.
   \end{tightitemize}
-  \item On R-MAT, block partitioning makes Erlang 1.6$\times$ slower (CC 0.28\,s vs 0.17\,s; MSF 1.11\,s vs 0.68\,s). The most loaded worker sets the pace of every superstep.
+  \item \textbf{Balancing edges alone moves the imbalance instead of removing it.} \emph{edge} brings R-MAT's edges max/mean to 1.00, but the worker holding the low-degree tail then owns 3.4$\times$ the mean number of vertices. CC also does work per vertex (labels, active set), so that worker becomes the slowest: compute max/mean 1.64 (Erlang) and 1.48 (Ray). MSF, which is dominated by edge scans, improves more (2.47 $\rightarrow$ 1.24 for Erlang).
+  \item \textbf{Counting vertices too fixes most of it.} \emph{edge-w} accepts a little edge imbalance (1.24) to cut the vertex imbalance (2.6), and R-MAT CC drops to 1.11 (Erlang) and 1.24 (Ray). Hash is still the most balanced overall, because it balances vertices and edges at the same time.
+\end{tightitemize}
+
+\fig{vertex_cost}{0.86}{Choosing $c$: compute max/mean of the \emph{edge} partitioner against the per-vertex cost $c$ (median of 3 runs). $c=0$ balances edges only, and large $c$ tends to block.}
+\begin{tightitemize}
+  \item A sweep over $c\in\{0,2,4,8,16,32\}$ on R-MAT and BA (both algorithms, both runtimes) has its minimum at $c=4$ to $8$. The geometric mean of compute max/mean over the 8 cases is 1.26 at $c=0$, 1.12 at $c=4$, and 1.40 at $c=32$, against 1.08 for hash and 1.76 for block. One $c$ suits both algorithms.
+  \item With $c=4$, the fixed work for a vertex is worth about 4 stored edges. With a mean degree of about 15, per-edge work is still about 80\% of the total, which is why balancing edges alone gets most of MSF right but not CC.
+\end{tightitemize}
+
+\fig{skew_runtime}{0.86}{Algorithm time relative to hash on the same graph, algorithm and runtime (median of 3 runs; whiskers min--max). ER is the control: there every partitioner balances equally, so its spread (0.89--1.09) shows the measurement noise.}
+\begin{tightitemize}
+  \item \textbf{Run time follows balance only where computation dominates.} On R-MAT with Erlang, block is 1.64$\times$ (CC) and 1.71$\times$ (MSF) slower than hash. \emph{edge} brings CC to 1.37$\times$, and \emph{edge-w} to 1.04$\times$: 0.169\,s against 0.268\,s for block and 0.223\,s for \emph{edge}. The most loaded worker sets the pace of every superstep.
+  \item \textbf{Elsewhere the differences are within the noise.} The ER control varies by about $\pm$10\%, so smaller differences (most of BA, and all of Ray) are not meaningful. Ray's R-MAT CC takes about 0.07\,s with every partitioner: its time is dominated by the fixed per-superstep cost of actor calls, not by the work being balanced.
 \end{tightitemize}
 
 \subsection{Disconnected graphs}
@@ -106,7 +120,7 @@ All three disconnected graphs produce correct labels and forests in both runtime
 \hline\rowcolor{headerbg}
 \textbf{Experiment} & \textbf{Expected (proposal)} & \textbf{Observed} \\ \hline
 Increasing size & CC rounds grow with diameter; Bor\r{u}vka needs $O(\log V)$ phases & \textbf{Confirmed.} CC rounds are exactly the eccentricity of each component's smallest vertex, plus one: $\approx\log n$ on ER, $2\sqrt n$ on grids. Phases are 4--8, $\ll\lfloor\log_2 n\rfloor$. At $10^7$: 11 rounds and 9 phases ($\lfloor\log_2 n\rfloor=21$). \\ \hline
-Skewed degree & Hash partitioning overloads the owners of hubs & \textbf{Wrong for hash, right for block.} Hash stays within 1.1$\times$ even on R-MAT. Block partitioning gives a 3.4$\times$ edge imbalance and 2.5$\times$ compute imbalance, which sets the pace of every round. At $10^7$ Ray's compute follows the edge imbalance too (3.2--3.5$\times$). \\ \hline
+Skewed degree & Hash partitioning overloads the owners of hubs & \textbf{Wrong for hash, right for block.} Hash stays within 1.2$\times$ even on R-MAT. Block partitioning gives a 3.4$\times$ edge imbalance and 2.5$\times$ compute imbalance, which sets the pace of every round. Balancing edges only (\emph{edge}) moves the imbalance to the worker with the most vertices; weighting vertices too (\emph{edge-w}) brings R-MAT CC on Erlang to within 4\% of hash. At $10^7$ Ray's compute follows the block imbalance too (3.2--3.5$\times$). \\ \hline
 Disconnected & Small components finish fast; the largest component sets the round count & \textbf{Half right.} The largest component sets the Bor\r{u}vka phase count, but CC rounds are set by the component with the largest \emph{diameter}: here, small paths. \\ \hline
 Ray vs Erlang & Erlang has lower per-message overhead; Ray is ahead on bulk numeric work & \textbf{Confirmed, with a crossover at $\approx10^5$ edges.} Per-superstep cost is 0.1\,ms vs 5--10\,ms below it; Ray is 1.6--3.2$\times$ faster per superstep at $10^6$, and 13$\times$ (CC) / 3.8$\times$ (MSF) faster at $10^7$. Ray MSF scales to 13--15$\times$ at $k=16$--32; Erlang to 6.8$\times$ at $k=64$. \\ \hline
 Delayed worker & The delay is added to every round & \textbf{Confirmed for short supersteps} (MSF: 82--92\% of supersteps$\times$delay). On the laptop, long CC rounds absorbed it. \textbf{Without CPU contention (144 threads): confirmed} (68--99\%); what remains is absorbed by load-imbalance slack. \\ \hline

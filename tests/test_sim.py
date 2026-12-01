@@ -29,7 +29,7 @@ def expected_cc_rounds(g):
 
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("k", [1, 2, 3, 7])
-@pytest.mark.parametrize("scheme", ["hash", "block"])
+@pytest.mark.parametrize("scheme", ["hash", "block", "edge"])
 def test_cc(suite_graphs, name, k, scheme):
     p = suite_graphs[name]
     rec, out = run("sim", str(p), "cc", k, scheme)
@@ -39,7 +39,7 @@ def test_cc(suite_graphs, name, k, scheme):
 
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("k", [1, 2, 3, 7])
-@pytest.mark.parametrize("scheme", ["hash", "block"])
+@pytest.mark.parametrize("scheme", ["hash", "block", "edge"])
 def test_msf(suite_graphs, name, k, scheme):
     p = suite_graphs[name]
     rec, out = run("sim", str(p), "msf", k, scheme)
@@ -66,7 +66,7 @@ def test_random_seeds_many_ties(tmp_path):
         write_graph(p, g)
         k = 1 + seed % 6
         u, v, w = oracle.msf(g)
-        _, out = run("sim", str(p), "msf", k, "hash" if seed % 2 else "block")
+        _, out = run("sim", str(p), "msf", k, ("hash", "block", "edge")[seed % 3])
         assert np.array_equal(out[0], u) and np.array_equal(out[1], v)
         _, lab = run("sim", str(p), "cc", k)
         assert np.array_equal(lab, oracle.cc(g))

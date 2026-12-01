@@ -4,7 +4,7 @@ OTP_BIN ?= $(HOME)/.local/otp/OTP-27.2/bin
 export PATH := $(OTP_BIN):$(HOME)/.local/bin:$(PATH)
 UV  ?= uv
 DGA  = $(UV) run dga
-EXPERIMENTS = size skew disconnected straggler workers
+EXPERIMENTS = size skew disconnected straggler workers vertex_cost
 
 .PHONY: setup compile test test-py test-erl test-fast bench bench-quick analyze report clean distclean help $(addprefix bench-,$(EXPERIMENTS))
 

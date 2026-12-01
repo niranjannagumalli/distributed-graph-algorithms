@@ -13,13 +13,15 @@
 
 now_s() -> erlang:monotonic_time(nanosecond) / 1.0e9.
 
-%% Opts: #{graph, algo (cc|msf), workers, scheme (hash|block), straggler (none|{W,Ms}), nodes}
-run(#{graph := Graph, algo := Algo, workers := K, scheme := Scheme} = Opts) ->
+%% Opts: #{graph, algo (cc|msf), workers, scheme (hash|block|edge), straggler (none|{W,Ms}), nodes}
+run(#{graph := Graph, algo := Algo, workers := K, scheme := Scheme0} = Opts) ->
     Straggler = maps:get(straggler, Opts, none),
     Nodes = maps:get(nodes, Opts, [node()]),
     T0 = now_s(),
     {N, M, Edges} = dga_graph:read(Graph),
     T1 = now_s(),
+    Scheme = dga_partition:resolve(Edges, K, Scheme0, N,   % edge -> {edge, Starts}
+                                   maps:get(vertex_cost, Opts, 0)),
     Parts = dga_partition:split(Edges, K, Scheme, N),
     T2 = now_s(),
     {Workers, Mons} = lists:unzip(start_workers(K, N, Scheme, Algo, Straggler, Nodes)),

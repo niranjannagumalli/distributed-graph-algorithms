@@ -1,10 +1,13 @@
 # Skewed degrees: same n and m, uniform (ER) vs power-law-like (R-MAT, BA) degrees, under
-# hash and block partitioning. Look at per-worker compute time / messages and the max/mean ratio.
+# hash, block and edge-balanced partitioning: edge (c = 0, edges only) and edge-w (c = 4, each
+# vertex weighs degree + 4; c chosen by experiments/vertex_cost.toml). Look at per-worker
+# compute time / messages and the max/mean ratio.
 name = "skew"
 algos = ["cc", "msf"]
 impls = ["ray", "erlang"]
 workers = [8]
-partitioners = ["hash", "block"]
+partitioners = ["hash", "block", "edge"]
+vertex_costs = [0, 4]
 repeats = 3
 warmup = 1
 

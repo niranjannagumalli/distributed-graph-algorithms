@@ -21,7 +21,7 @@ All laptop-scale experiments from the proposal are complete: increasing size, sk
 \begin{tightitemize}
   \item \textbf{Graph files.} A graph file has a header \texttt{n m} followed by $m$ lines \texttt{u v w} with $u<v$. Vertices are $0..n-1$, so isolated vertices need no lines. Weights are integers, so total weights compare exactly across languages.
   \item \textbf{Total order on edges.} Edges are compared by $\mathrm{key}(e)=(w,\min(u,v),\max(u,v))$. With this strict total order the MSF is \emph{unique}, so the checker compares exact edge sets, not just weights.
-  \item \textbf{Partitioner.} A vertex is owned by worker $\mathrm{owner}(v)$, computed either by contiguous blocks or by a multiplicative hash: $h=(2654435761\,v) \bmod 2^{32}$, then $\mathrm{owner}(v)=(h \oplus (h\gg16)) \bmod k$.
+  \item \textbf{Partitioner.} A vertex is owned by worker $\mathrm{owner}(v)$, computed in one of three ways: by a multiplicative hash, $h=(2654435761\,v) \bmod 2^{32}$ and then $\mathrm{owner}(v)=(h \oplus (h\gg16)) \bmod k$; by contiguous blocks of equal size; or by contiguous ranges cut so that every worker gets the same total weight $\sum(\deg v + c)$ (\emph{edge} for $c=0$, \emph{edge-w} for $c=4$). The range cuts are found from prefix sums of the degrees, and the owner of a vertex is a binary search over the $k+1$ range starts.
   \item \textbf{Ghost vertices.} Each worker stores every edge incident to an owned vertex. A non-owned endpoint becomes a local \emph{ghost} copy of the remote vertex's label.
   \item \textbf{Component records.} Bor\r{u}vka components are labelled by vertex ids, so the same function decides which worker keeps a component's record.
   \item \textbf{Generators.} Seeded generators (NumPy \texttt{SeedSequence}/PCG64) produce:
@@ -101,7 +101,7 @@ Partitioning is reimplemented in Erlang, so each runtime's \texttt{partition\_s}
     \item single vertex, empty graph, all weights equal;
     \item a 6-part permuted union, and the fixture.
   \end{tightitemize}
-  Each is run with $k\in\{1,2,3,7\}$ under hash and block partitioning, plus 25 tie-heavy random unions. The CC round count matches the closed form exactly, and the number of Bor\r{u}vka phases stays $\le\lfloor\log_2 n\rfloor$.
+  Each is run with $k\in\{1,2,3,7\}$ under hash, block and edge-balanced partitioning, plus 25 tie-heavy random unions. The CC round count matches the closed form exactly, and the number of Bor\r{u}vka phases stays $\le\lfloor\log_2 n\rfloor$.
   \item \textbf{Ray and Erlang.} Both pass the same checker on that suite. For every superstep, the name, active count, messages, bytes and local items are \emph{identical} to the simulator's. The Erlang workers' owned-vertex and edge counts also match Python's. EUnit covers the parser, the partitioner (the same test vectors as Python) and end-to-end runs on the fixture.
   \item \textbf{Benchmarks.} Every one of the 492 measured benchmark runs passed the oracle check. This includes graphs with $10^6$ edges and up to 113\,k components. A three-node distributed-Erlang run on one host also passed.
 \end{tightitemize}

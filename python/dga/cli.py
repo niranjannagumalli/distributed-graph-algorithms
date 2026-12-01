@@ -35,7 +35,9 @@ def main(argv=None) -> int:
     r.add_argument("algo", choices=["cc", "msf"])
     r.add_argument("graph")
     r.add_argument("-k", "--workers", type=int, default=4)
-    r.add_argument("-p", "--partitioner", choices=["hash", "block"], default="hash")
+    r.add_argument("-p", "--partitioner", choices=["hash", "block", "edge"], default="hash")
+    r.add_argument("--vertex-cost", type=int, default=0,
+                   help="edge partitioner: each vertex weighs degree + this (0 = edges only)")
     r.add_argument("--straggler", type=int, default=0, help="worker id to delay")
     r.add_argument("--delay-ms", type=float, default=0.0, help="delay per superstep (0 = off)")
     r.add_argument("-o", "--out", help="output file (labels or forest edges)")
@@ -77,7 +79,7 @@ def main(argv=None) -> int:
         from .runner import run
         rec, output = run(args.impl, args.graph, args.algo, args.workers, args.partitioner,
                           _straggler(args), args.out, args.metrics,
-                          native_bytes=not args.no_native_bytes)
+                          native_bytes=not args.no_native_bytes, vertex_cost=args.vertex_cost)
         t = rec["timings"]
         print(f"{args.impl} {args.algo} k={args.workers}: supersteps={rec['supersteps']} "
               f"phases={rec['phases']} algo={t['algo_s']:.3f}s partition={t['partition_s']:.3f}s "

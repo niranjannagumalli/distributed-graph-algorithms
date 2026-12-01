@@ -43,7 +43,8 @@ There is **one JSON object per run, one per line**. Per-superstep and per-worker
 | `algo` | str | `cc` \| `msf` |
 | `graph`, `n`, `m` | str, int, int | input path and size |
 | `workers` | int | k, the number of partitions/workers |
-| `partitioner` | str | `hash` \| `block` (see §6) |
+| `partitioner` | str | `hash` \| `block` \| `edge` (see §6) |
+| `vertex_cost` | int | only when `partitioner` is `edge`: the per-vertex cost c (§6). The analysis labels c > 0 as `edge-w` |
 | `straggler` | obj \| null | `{"worker": w, "delay_ms": d}`: worker `w` sleeps `d` ms at the start of every superstep |
 | `timings.load_s` | float | parse the graph file |
 | `timings.partition_s` | float | assign every edge to its owner(s) (central, in the driver/coordinator) |
@@ -85,7 +86,10 @@ Derived per run (`derive()`):
 ```
 hash : h = (v * 2654435761) mod 2^32 ;  h = h xor (h >> 16) ;  owner(v) = h mod k
 block: owner(v) = v div ceil(n / k)
+edge : owner(v) = the i with starts[i] <= v < starts[i+1]   (binary search over k+1 starts)
 ```
+
+`edge` cuts the id range so each worker holds about the same total weight, where vertex `v` weighs `deg(v) + c` (`c` = `--vertex-cost`, an integer ≥ 0, default 0). With c = 0 it balances directed edges only; a large c gives block's cuts. With `P[b]` = total weight of the vertices `< b` (`P[0] = 0`, `P[n] = 2m + c·n`), cut `i` (1 ≤ i < k) goes to the vertex boundary `b` whose `P[b]` is closest to `T = floor(i · P[n] / k)`, ties to the lower `b`. A vertex's edges are never split. Cuts are then clamped to `min(max(b, prev + 1), n − (k − i))` and to `[prev, n]`, so when n ≥ k every worker owns at least one vertex; with n < k some ranges are empty. `starts = (0, cut_1, …, cut_{k−1}, n)`. Computing the degrees and cuts is counted in `partition_s`. A single hub with more than 2m/k edges still lands whole on one worker.
 
 The same function also assigns each Borůvka component (labelled by a vertex id) to the worker that keeps its record. Shared test vectors live in `tests/test_partition.py` and `erlang/test/dga_partition_tests.erl`.
 

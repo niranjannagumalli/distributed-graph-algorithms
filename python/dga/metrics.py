@@ -72,7 +72,9 @@ def validate(rec: dict) -> None:
         _req(isinstance(rec.get(key), int) and rec[key] >= 0, f"{key} must be a non-negative int")
     k = rec["workers"]
     _req(k >= 1, "workers >= 1")
-    _req(rec.get("partitioner") in ("hash", "block"), "partitioner must be hash|block")
+    _req(rec.get("partitioner") in ("hash", "block", "edge"), "partitioner must be hash|block|edge")
+    _req(isinstance(rec.get("vertex_cost", 0), int) and rec.get("vertex_cost", 0) >= 0,
+         "vertex_cost must be a non-negative int")
     s = rec.get("straggler")
     _req(s is None or (isinstance(s, dict) and isinstance(s.get("worker"), int)
                        and isinstance(s.get("delay_ms"), (int, float))), "bad straggler")
@@ -120,6 +122,11 @@ def validate_file(path) -> int:
 
 # ------------------------------------------------------------------ derived values
 
+def _max_mean(xs) -> float:
+    mean = sum(xs) / len(xs)
+    return max(xs) / mean if mean > 0 else 1.0
+
+
 def derive(rec: dict) -> dict:
     """Flat summary row used by the analysis (identical for every implementation)."""
     k = rec["workers"]
@@ -141,6 +148,7 @@ def derive(rec: dict) -> dict:
     s = rec.get("straggler")
     row["delay_ms"] = s["delay_ms"] if s else 0.0
     row["straggler_worker"] = s["worker"] if s else -1
+    row["vertex_cost"] = rec.get("vertex_cost", 0)
     row.update({
         "messages": sum(msgs), "bytes": sum(byts),
         "native_bytes": sum(sum(st["native_bytes"]) for st in rec["steps"]),
@@ -150,6 +158,7 @@ def derive(rec: dict) -> dict:
         "wait_mean_s": sum(wait) / k,
         "idle_mean_s": sum(idle) / k, "idle_max_s": max(idle),
         "edges_max_mean": (max(edges) / mean_e) if mean_e > 0 else 1.0,
+        "vertices_max_mean": _max_mean([w["owned_vertices"] for w in rec["worker_info"]]),
         "messages_max_mean": (max(msgs) / (sum(msgs) / k)) if sum(msgs) else 1.0,
         "rounds_wall_s": sum(st["wall_s"] for st in rec["steps"]),
     })
