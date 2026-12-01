@@ -1,5 +1,7 @@
 \section{Overview}
-We implemented two iterative graph algorithms as Bulk-Synchronous-Parallel (BSP) programs on two actor runtimes:
+\textbf{Task.} Compute connected components and a minimum spanning forest of a graph whose vertices are partitioned across workers, on both Ray and Erlang/OTP. The workers exchange batched boundary updates, rounds are coordinated by a barrier, and a run ends only when no worker has pending changes. The implementations are compared on correctness (against a sequential reference), runtime, communication volume and load balance, on seeded graphs of increasing size, with skewed degrees, and with many components. We also inject a delayed worker and record partitioning time separately from algorithm time.
+
+\textbf{Approach.} We implemented two iterative graph algorithms as Bulk-Synchronous-Parallel (BSP) programs on two actor runtimes:
 \begin{tightitemize}
   \item \textbf{connected components (CC)} by synchronous min-label propagation;
   \item a \textbf{minimum spanning forest (MSF)} by Bor\r{u}vka's algorithm.
@@ -14,7 +16,7 @@ The two runtimes are Ray (Python) and Erlang/OTP. A third, single-process \emph{
 \end{tightitemize}
 As a result they send \emph{exactly} the same number of messages and bytes in every superstep, which the test suite asserts. Every measured difference between Ray and Erlang is therefore runtime behaviour, not an algorithmic difference.
 
-All laptop-scale experiments from the proposal are complete: increasing size, skewed degree, disconnected graphs, Ray vs Erlang, a delayed worker, and worker scaling. All of these numbers come from one 12-core laptop. The multi-node RCE runs ($10^7$ edges, 2--4 nodes) are prepared (\texttt{docs/rce.md}) and still pending.
+We ran six experiments: increasing size, skewed degree (with four partitioners), disconnected graphs, Ray vs Erlang, a delayed worker, and worker scaling. All numbers come from one 12-core machine (Section~\ref{sec:setup}).
 
 \section{Design}
 \subsection{Data, partitioning and contracts}

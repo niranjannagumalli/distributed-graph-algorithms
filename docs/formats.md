@@ -104,4 +104,8 @@ Every superstep, each worker sends **at most one batched message per destination
 | QUERY | `(x, tag)` | `msf_choose`, `msf_resolve`, `msf_relabel_ask` | `owner(x)` |
 | REPLY | `(tag, parent[x])` | `msf_answer` | whoever sent the QUERY |
 
-Messages sent in superstep `s` are consumed in superstep `s+1`. The barrier and termination rules are described in `docs/decisions.md` (M3).
+Messages sent in superstep `s` are consumed in superstep `s+1`.
+
+**Barrier.** After each superstep every worker reports how many envelopes it sent to each destination. The coordinator gives worker `w` the column sum `expected[w]`, and `w` does not compute superstep `s+1` until it has buffered exactly that many envelopes tagged `s+1`.
+
+**Termination.** The coordinator stops after a superstep in which no worker has pending work (`sum(active) == 0`) and no envelopes were sent (`sum(sent) == 0`). With the barrier rule, no message is in flight when the run stops.

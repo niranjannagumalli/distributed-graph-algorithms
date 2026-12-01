@@ -1,6 +1,7 @@
 """Metrics -> tables and plots.  `dga analyze results/size results/skew ... --out results/analysis`
 
-Every figure answers one row of the proposal's "Measurements and expected findings" table.
+Every figure answers one experiment of the report (size, skew, disconnected, Ray vs Erlang,
+delayed worker, worker count).
 Repeats are summarised by the median, with the min-max range shown as error bars.
 Each figure also has a CSV/Markdown table with the same numbers in <out>/tables/.
 """

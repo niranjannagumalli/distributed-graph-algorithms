@@ -9,7 +9,7 @@ repeat, check result, ...) and is appended to results/<experiment>/metrics.jsonl
 
 Graphs are generated once into data/<graph id>.txt from their seed (never committed).
 Multi-node runs: set DGA_RAY_ADDRESS for Ray, and DGA_ERL_NODES (comma-separated node names)
-plus DGA_ERL_FLAGS (e.g. "-sname coord -setcookie dga") for Erlang. See docs/rce.md.
+plus DGA_ERL_FLAGS (e.g. "-sname coord -setcookie dga") for Erlang. See README.md.
 """
 
 from __future__ import annotations
