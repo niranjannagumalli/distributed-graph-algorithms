@@ -1,42 +1,82 @@
-| graph_id      | algo   | impl   | partitioner   |   algo_s |   compute_max_mean |   edges_max_mean |   messages_max_mean |   supersteps |
-|:--------------|:-------|:-------|:--------------|---------:|-------------------:|-----------------:|--------------------:|-------------:|
-| skew-ba-1e6   | cc     | erlang | block         |  0.7566  |              1.404 |            2.824 |               1.052 |            5 |
-| skew-ba-1e6   | cc     | erlang | hash          |  0.5508  |              1.087 |            1.006 |               1     |            5 |
-| skew-ba-1e6   | cc     | ray    | block         |  0.135   |              1.194 |            2.824 |               1.052 |            5 |
-| skew-ba-1e6   | cc     | ray    | hash          |  0.159   |              1.06  |            1.006 |               1     |            5 |
-| skew-ba-1e6   | msf    | erlang | block         |  2.261   |              1.561 |            2.824 |               1.241 |           67 |
-| skew-ba-1e6   | msf    | erlang | hash          |  1.92    |              1.055 |            1.006 |               1.046 |           67 |
-| skew-ba-1e6   | msf    | ray    | block         |  1.26    |              1.753 |            2.824 |               1.241 |           67 |
-| skew-ba-1e6   | msf    | ray    | hash          |  1.235   |              1.054 |            1.006 |               1.046 |           67 |
-| skew-er-1e5   | cc     | erlang | block         |  0.05179 |              1.065 |            1.009 |               1.025 |            7 |
-| skew-er-1e5   | cc     | erlang | hash          |  0.0501  |              1.084 |            1.014 |               1.025 |            7 |
-| skew-er-1e5   | cc     | ray    | block         |  0.06843 |              1.184 |            1.009 |               1.025 |            7 |
-| skew-er-1e5   | cc     | ray    | hash          |  0.06961 |              1.152 |            1.014 |               1.025 |            7 |
-| skew-er-1e5   | msf    | erlang | block         |  0.1268  |              1.094 |            1.009 |               1.224 |           79 |
-| skew-er-1e5   | msf    | erlang | hash          |  0.1378  |              1.054 |            1.014 |               1.064 |           79 |
-| skew-er-1e5   | msf    | ray    | block         |  0.4954  |              1.143 |            1.009 |               1.224 |           79 |
-| skew-er-1e5   | msf    | ray    | hash          |  0.6088  |              1.062 |            1.014 |               1.064 |           79 |
-| skew-er-1e6   | cc     | erlang | block         |  1.063   |              1.069 |            1.002 |               1     |            7 |
-| skew-er-1e6   | cc     | erlang | hash          |  1.174   |              1.061 |            1.002 |               1     |            7 |
-| skew-er-1e6   | cc     | ray    | block         |  0.2616  |              1.066 |            1.002 |               1     |            7 |
-| skew-er-1e6   | cc     | ray    | hash          |  0.2714  |              1.075 |            1.002 |               1     |            7 |
-| skew-er-1e6   | msf    | erlang | block         |  2.346   |              1.029 |            1.002 |               1.213 |           95 |
-| skew-er-1e6   | msf    | erlang | hash          |  2.274   |              1.051 |            1.002 |               1.059 |           95 |
-| skew-er-1e6   | msf    | ray    | block         |  1.395   |              1.055 |            1.002 |               1.213 |           95 |
-| skew-er-1e6   | msf    | ray    | hash          |  1.585   |              1.072 |            1.002 |               1.059 |           95 |
-| skew-rmat-1e5 | cc     | erlang | block         |  0.02781 |              2.298 |            3.315 |               1.07  |            5 |
-| skew-rmat-1e5 | cc     | erlang | hash          |  0.0167  |              1.068 |            1.063 |               1.051 |            5 |
-| skew-rmat-1e5 | cc     | ray    | block         |  0.04365 |              1.247 |            3.315 |               1.07  |            5 |
-| skew-rmat-1e5 | cc     | ray    | hash          |  0.04453 |              1.158 |            1.063 |               1.051 |            5 |
-| skew-rmat-1e5 | msf    | erlang | block         |  0.1089  |              2.645 |            3.315 |               1.341 |           61 |
-| skew-rmat-1e5 | msf    | erlang | hash          |  0.06471 |              1.062 |            1.063 |               1.101 |           61 |
-| skew-rmat-1e5 | msf    | ray    | block         |  0.3404  |              1.778 |            3.315 |               1.341 |           61 |
-| skew-rmat-1e5 | msf    | ray    | hash          |  0.4322  |              1.066 |            1.063 |               1.101 |           61 |
-| skew-rmat-1e6 | cc     | erlang | block         |  0.2799  |              2.474 |            3.38  |               1.085 |            5 |
-| skew-rmat-1e6 | cc     | erlang | hash          |  0.1723  |              1.058 |            1.02  |               1.064 |            5 |
-| skew-rmat-1e6 | cc     | ray    | block         |  0.07565 |              1.477 |            3.38  |               1.085 |            5 |
-| skew-rmat-1e6 | cc     | ray    | hash          |  0.07334 |              1.085 |            1.02  |               1.064 |            5 |
-| skew-rmat-1e6 | msf    | erlang | block         |  1.114   |              2.465 |            3.38  |               1.294 |           63 |
-| skew-rmat-1e6 | msf    | erlang | hash          |  0.6833  |              1.072 |            1.02  |               1.089 |           63 |
-| skew-rmat-1e6 | msf    | ray    | block         |  0.8471  |              2.213 |            3.38  |               1.294 |           63 |
-| skew-rmat-1e6 | msf    | ray    | hash          |  0.8554  |              1.074 |            1.02  |               1.089 |           63 |
+| graph_id      | algo   | impl   | partitioner   |   vertex_cost |   algo_s |   compute_max_mean |   edges_max_mean |   vertices_max_mean |   messages_max_mean |   supersteps |
+|:--------------|:-------|:-------|:--------------|--------------:|---------:|-------------------:|-----------------:|--------------------:|--------------------:|-------------:|
+| skew-ba-1e6   | cc     | erlang | hash          |             0 |  0.5558  |              1.099 |            1.006 |               1     |               1     |            5 |
+| skew-ba-1e6   | cc     | erlang | block         |             0 |  0.6288  |              1.38  |            2.824 |               1     |               1.052 |            5 |
+| skew-ba-1e6   | cc     | erlang | edge          |             0 |  0.5761  |              1.388 |            1     |               1.873 |               1.12  |            5 |
+| skew-ba-1e6   | cc     | erlang | edge-w        |             4 |  0.6584  |              1.245 |            1.204 |               1.605 |               1.12  |            5 |
+| skew-ba-1e6   | cc     | ray    | hash          |             0 |  0.1521  |              1.052 |            1.006 |               1     |               1     |            5 |
+| skew-ba-1e6   | cc     | ray    | block         |             0 |  0.1784  |              1.194 |            2.824 |               1     |               1.052 |            5 |
+| skew-ba-1e6   | cc     | ray    | edge          |             0 |  0.1786  |              1.156 |            1     |               1.873 |               1.12  |            5 |
+| skew-ba-1e6   | cc     | ray    | edge-w        |             4 |  0.1374  |              1.095 |            1.204 |               1.605 |               1.12  |            5 |
+| skew-ba-1e6   | msf    | erlang | hash          |             0 |  1.791   |              1.058 |            1.006 |               1     |               1.046 |           67 |
+| skew-ba-1e6   | msf    | erlang | block         |             0 |  2.136   |              1.541 |            2.824 |               1     |               1.241 |           67 |
+| skew-ba-1e6   | msf    | erlang | edge          |             0 |  1.639   |              1.159 |            1     |               1.873 |               1.164 |           67 |
+| skew-ba-1e6   | msf    | erlang | edge-w        |             4 |  1.875   |              1.055 |            1.204 |               1.605 |               1.166 |           67 |
+| skew-ba-1e6   | msf    | ray    | hash          |             0 |  1.076   |              1.069 |            1.006 |               1     |               1.046 |           67 |
+| skew-ba-1e6   | msf    | ray    | block         |             0 |  1.214   |              1.749 |            2.824 |               1     |               1.241 |           67 |
+| skew-ba-1e6   | msf    | ray    | edge          |             0 |  1.024   |              1.1   |            1     |               1.873 |               1.164 |           67 |
+| skew-ba-1e6   | msf    | ray    | edge-w        |             4 |  1.069   |              1.101 |            1.204 |               1.605 |               1.166 |           67 |
+| skew-er-1e5   | cc     | erlang | hash          |             0 |  0.04364 |              1.074 |            1.014 |               1.002 |               1.025 |            7 |
+| skew-er-1e5   | cc     | erlang | block         |             0 |  0.04463 |              1.055 |            1.009 |               1     |               1.025 |            7 |
+| skew-er-1e5   | cc     | erlang | edge          |             0 |  0.04598 |              1.081 |            1     |               1.005 |               1.025 |            7 |
+| skew-er-1e5   | cc     | erlang | edge-w        |             4 |  0.04423 |              1.061 |            1.002 |               1.004 |               1.025 |            7 |
+| skew-er-1e5   | cc     | ray    | hash          |             0 |  0.0615  |              1.143 |            1.014 |               1.002 |               1.025 |            7 |
+| skew-er-1e5   | cc     | ray    | block         |             0 |  0.0603  |              1.071 |            1.009 |               1     |               1.025 |            7 |
+| skew-er-1e5   | cc     | ray    | edge          |             0 |  0.06507 |              1.161 |            1     |               1.005 |               1.025 |            7 |
+| skew-er-1e5   | cc     | ray    | edge-w        |             4 |  0.06491 |              1.121 |            1.002 |               1.004 |               1.025 |            7 |
+| skew-er-1e5   | msf    | erlang | hash          |             0 |  0.1176  |              1.055 |            1.014 |               1.002 |               1.064 |           79 |
+| skew-er-1e5   | msf    | erlang | block         |             0 |  0.1112  |              1.085 |            1.009 |               1     |               1.224 |           79 |
+| skew-er-1e5   | msf    | erlang | edge          |             0 |  0.09674 |              1.074 |            1     |               1.005 |               1.227 |           79 |
+| skew-er-1e5   | msf    | erlang | edge-w        |             4 |  0.1076  |              1.105 |            1.002 |               1.004 |               1.227 |           79 |
+| skew-er-1e5   | msf    | ray    | hash          |             0 |  0.4863  |              1.051 |            1.014 |               1.002 |               1.064 |           79 |
+| skew-er-1e5   | msf    | ray    | block         |             0 |  0.4315  |              1.193 |            1.009 |               1     |               1.224 |           79 |
+| skew-er-1e5   | msf    | ray    | edge          |             0 |  0.4427  |              1.182 |            1     |               1.005 |               1.227 |           79 |
+| skew-er-1e5   | msf    | ray    | edge-w        |             4 |  0.4278  |              1.191 |            1.002 |               1.004 |               1.227 |           79 |
+| skew-er-1e6   | cc     | erlang | hash          |             0 |  1.176   |              1.062 |            1.002 |               1     |               1     |            7 |
+| skew-er-1e6   | cc     | erlang | block         |             0 |  1.249   |              1.061 |            1.002 |               1     |               1     |            7 |
+| skew-er-1e6   | cc     | erlang | edge          |             0 |  1.279   |              1.055 |            1     |               1.002 |               1     |            7 |
+| skew-er-1e6   | cc     | erlang | edge-w        |             4 |  1.049   |              1.08  |            1     |               1.001 |               1     |            7 |
+| skew-er-1e6   | cc     | ray    | hash          |             0 |  0.2455  |              1.061 |            1.002 |               1     |               1     |            7 |
+| skew-er-1e6   | cc     | ray    | block         |             0 |  0.2611  |              1.059 |            1.002 |               1     |               1     |            7 |
+| skew-er-1e6   | cc     | ray    | edge          |             0 |  0.2595  |              1.059 |            1     |               1.002 |               1     |            7 |
+| skew-er-1e6   | cc     | ray    | edge-w        |             4 |  0.2293  |              1.047 |            1     |               1.001 |               1     |            7 |
+| skew-er-1e6   | msf    | erlang | hash          |             0 |  2.174   |              1.048 |            1.002 |               1     |               1.059 |           95 |
+| skew-er-1e6   | msf    | erlang | block         |             0 |  2.279   |              1.031 |            1.002 |               1     |               1.213 |           95 |
+| skew-er-1e6   | msf    | erlang | edge          |             0 |  2.226   |              1.035 |            1     |               1.002 |               1.212 |           95 |
+| skew-er-1e6   | msf    | erlang | edge-w        |             4 |  2.252   |              1.033 |            1     |               1.001 |               1.212 |           95 |
+| skew-er-1e6   | msf    | ray    | hash          |             0 |  1.428   |              1.075 |            1.002 |               1     |               1.059 |           95 |
+| skew-er-1e6   | msf    | ray    | block         |             0 |  1.275   |              1.097 |            1.002 |               1     |               1.213 |           95 |
+| skew-er-1e6   | msf    | ray    | edge          |             0 |  1.313   |              1.12  |            1     |               1.002 |               1.212 |           95 |
+| skew-er-1e6   | msf    | ray    | edge-w        |             4 |  1.282   |              1.122 |            1     |               1.001 |               1.212 |           95 |
+| skew-rmat-1e5 | cc     | erlang | hash          |             0 |  0.01837 |              1.105 |            1.063 |               1.002 |               1.051 |            5 |
+| skew-rmat-1e5 | cc     | erlang | block         |             0 |  0.02814 |              2.338 |            3.315 |               1     |               1.07  |            5 |
+| skew-rmat-1e5 | cc     | erlang | edge          |             0 |  0.01999 |              1.313 |            1.012 |               3.372 |               1.179 |            5 |
+| skew-rmat-1e5 | cc     | erlang | edge-w        |             4 |  0.01754 |              1.078 |            1.293 |               2.376 |               1.143 |            5 |
+| skew-rmat-1e5 | cc     | ray    | hash          |             0 |  0.0483  |              1.185 |            1.063 |               1.002 |               1.051 |            5 |
+| skew-rmat-1e5 | cc     | ray    | block         |             0 |  0.05594 |              1.296 |            3.315 |               1     |               1.07  |            5 |
+| skew-rmat-1e5 | cc     | ray    | edge          |             0 |  0.05816 |              1.67  |            1.012 |               3.372 |               1.179 |            5 |
+| skew-rmat-1e5 | cc     | ray    | edge-w        |             4 |  0.04929 |              1.481 |            1.293 |               2.376 |               1.143 |            5 |
+| skew-rmat-1e5 | msf    | erlang | hash          |             0 |  0.05731 |              1.102 |            1.063 |               1.002 |               1.101 |           61 |
+| skew-rmat-1e5 | msf    | erlang | block         |             0 |  0.1053  |              2.599 |            3.315 |               1     |               1.341 |           61 |
+| skew-rmat-1e5 | msf    | erlang | edge          |             0 |  0.0664  |              1.159 |            1.012 |               3.372 |               1.141 |           61 |
+| skew-rmat-1e5 | msf    | erlang | edge-w        |             4 |  0.07742 |              1.138 |            1.293 |               2.376 |               1.194 |           61 |
+| skew-rmat-1e5 | msf    | ray    | hash          |             0 |  0.4242  |              1.066 |            1.063 |               1.002 |               1.101 |           61 |
+| skew-rmat-1e5 | msf    | ray    | block         |             0 |  0.3387  |              1.779 |            3.315 |               1     |               1.341 |           61 |
+| skew-rmat-1e5 | msf    | ray    | edge          |             0 |  0.3867  |              1.08  |            1.012 |               3.372 |               1.141 |           61 |
+| skew-rmat-1e5 | msf    | ray    | edge-w        |             4 |  0.3801  |              1.186 |            1.293 |               2.376 |               1.194 |           61 |
+| skew-rmat-1e6 | cc     | erlang | hash          |             0 |  0.1631  |              1.074 |            1.02  |               1     |               1.064 |            5 |
+| skew-rmat-1e6 | cc     | erlang | block         |             0 |  0.2679  |              2.463 |            3.38  |               1     |               1.085 |            5 |
+| skew-rmat-1e6 | cc     | erlang | edge          |             0 |  0.2234  |              1.641 |            1.002 |               3.432 |               1.143 |            5 |
+| skew-rmat-1e6 | cc     | erlang | edge-w        |             4 |  0.169   |              1.108 |            1.241 |               2.589 |               1.161 |            5 |
+| skew-rmat-1e6 | cc     | ray    | hash          |             0 |  0.1017  |              1.17  |            1.02  |               1     |               1.064 |            5 |
+| skew-rmat-1e6 | cc     | ray    | block         |             0 |  0.07216 |              1.386 |            3.38  |               1     |               1.085 |            5 |
+| skew-rmat-1e6 | cc     | ray    | edge          |             0 |  0.0869  |              1.478 |            1.002 |               3.432 |               1.143 |            5 |
+| skew-rmat-1e6 | cc     | ray    | edge-w        |             4 |  0.07496 |              1.235 |            1.241 |               2.589 |               1.161 |            5 |
+| skew-rmat-1e6 | msf    | erlang | hash          |             0 |  0.6582  |              1.059 |            1.02  |               1     |               1.089 |           63 |
+| skew-rmat-1e6 | msf    | erlang | block         |             0 |  1.126   |              2.47  |            3.38  |               1     |               1.294 |           63 |
+| skew-rmat-1e6 | msf    | erlang | edge          |             0 |  0.6421  |              1.244 |            1.002 |               3.432 |               1.165 |           63 |
+| skew-rmat-1e6 | msf    | erlang | edge-w        |             4 |  0.5972  |              1.114 |            1.241 |               2.589 |               1.181 |           63 |
+| skew-rmat-1e6 | msf    | ray    | hash          |             0 |  0.7223  |              1.084 |            1.02  |               1     |               1.089 |           63 |
+| skew-rmat-1e6 | msf    | ray    | block         |             0 |  0.8105  |              2.193 |            3.38  |               1     |               1.294 |           63 |
+| skew-rmat-1e6 | msf    | ray    | edge          |             0 |  0.7025  |              1.059 |            1.002 |               3.432 |               1.165 |           63 |
+| skew-rmat-1e6 | msf    | ray    | edge-w        |             4 |  0.7025  |              1.115 |            1.241 |               2.589 |               1.181 |           63 |
