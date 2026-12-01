@@ -14,14 +14,14 @@ The two runtimes are Ray (Python) and Erlang/OTP. A third, single-process \emph{
 \end{tightitemize}
 As a result they send \emph{exactly} the same number of messages and bytes in every superstep, which the test suite asserts. Every measured difference between Ray and Erlang is therefore runtime behaviour, not an algorithmic difference.
 
-All laptop-scale experiments from the proposal are complete: increasing size, skewed degree, disconnected graphs, Ray vs Erlang, a delayed worker, and worker scaling. All of these numbers come from one 12-core laptop. The multi-node RCE runs ($10^7$ edges, 2--4 nodes) are prepared (\texttt{docs/rce.md}) and still pending.
+All laptop-scale experiments from the proposal are complete: increasing size, skewed degree, disconnected graphs, Ray vs Erlang, a delayed worker, and worker scaling. These numbers come from one 12-core laptop. We then repeated every experiment at $10^7$ edges on a 144-thread machine, and added worker scaling up to $k=64$ and a two-node emulation (Sec.~\ref{sec:scale}). Runs on a real multi-node cluster were not possible, because we never got access to RCE.
 
 \section{Design}
 \subsection{Data, partitioning and contracts}
 \begin{tightitemize}
   \item \textbf{Graph files.} A graph file has a header \texttt{n m} followed by $m$ lines \texttt{u v w} with $u<v$. Vertices are $0..n-1$, so isolated vertices need no lines. Weights are integers, so total weights compare exactly across languages.
   \item \textbf{Total order on edges.} Edges are compared by $\mathrm{key}(e)=(w,\min(u,v),\max(u,v))$. With this strict total order the MSF is \emph{unique}, so the checker compares exact edge sets, not just weights.
-  \item \textbf{Partitioner.} A vertex is owned by worker $\mathrm{owner}(v)$, computed either by a multiplicative hash ($h=(2654435761\,v) \bmod 2^{32}$, then $h \oplus (h\gg16) \bmod k$) or by contiguous blocks.
+  \item \textbf{Partitioner.} A vertex is owned by worker $\mathrm{owner}(v)$, computed either by contiguous blocks or by a multiplicative hash: $h=(2654435761\,v) \bmod 2^{32}$, then $\mathrm{owner}(v)=(h \oplus (h\gg16)) \bmod k$.
   \item \textbf{Ghost vertices.} Each worker stores every edge incident to an owned vertex. A non-owned endpoint becomes a local \emph{ghost} copy of the remote vertex's label.
   \item \textbf{Component records.} Bor\r{u}vka components are labelled by vertex ids, so the same function decides which worker keeps a component's record.
   \item \textbf{Generators.} Seeded generators (NumPy \texttt{SeedSequence}/PCG64) produce:

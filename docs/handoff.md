@@ -2,6 +2,15 @@
 
 This is for the next agent working on this repo. Read it first, then `README.md`. Last updated 2026-11-27.
 
+## 0. Update 2026-12-01 (read this first)
+
+The RCE work in §5.1–5.2 is **done differently**: the user gave access to one large shared machine (`cqst@planck.iiit.ac.in`, 2 × EPYC 9365, 144 threads, 377 GB) instead of RCE. Setup, pitfalls and commands are in `docs/rce.md` (§1–4). Results are in `results-planck/`, and the report has a new section 6.
+- `scripts/bench-all.sh` reruns everything; `scripts/two-node.sh` emulates two nodes; `scripts/numa-probe.sh` is the NUMA check.
+- Findings worth knowing before you touch the report: two pinned nodes were *faster* than one instance (memory locality); single-worker Ray runs are bimodal on this machine (NUMA); the laptop's CC straggler anomaly was CPU contention.
+- On planck, never run `ray stop` or `pkill -f`: it is a shared account. Always `. ~/dga-niranjan/env.sh` first.
+- The Makefile is now tested (on planck): `make test-erl`, `make test-fast`, `make bench-quick` all pass.
+- Still open: a real multi-node cluster; parallel loading/partitioning (now as costly as the algorithm at 10⁷ edges).
+
 ## 1. The project in one paragraph
 
 This is a course project (IIIT, team: Abhiram Tilak Potula, Niranjan Nagumalli). It implements **connected components** (min-label propagation) and **minimum spanning forest** (Borůvka) as BSP programs on **Ray** and on **Erlang/OTP**, and compares correctness, runtime, communication volume, load balance and straggler effect.
@@ -18,8 +27,8 @@ This is a course project (IIIT, team: Abhiram Tilak Potula, Niranjan Nagumalli).
 | M6 instrumentation and straggler, M7 harness | **Done** |
 | M7 laptop experiments (≤ 10⁶ edges, 492 runs) | **Done.** Results in `results/`, all runs passed the check |
 | M8 analysis and report | **Done for laptop data.** `docs/report/report.pdf` (8 pages) |
-| **M7 RCE multi-node runs at 10⁷ edges** | **NOT DONE.** Waiting for the user to grant RCE access |
-| Update the report with the RCE results | **NOT DONE.** Depends on the RCE runs |
+| **M7 runs at 10⁷ edges** | **Done (2026-12-01)** on one 144-thread machine instead of RCE (never granted): 948 runs + 16 NUMA-probe runs in `results-planck/`, all pass the oracle. Includes `scale` (k ≤ 64) and `nodes` (two socket-pinned nodes). Real multi-node runs were not possible |
+| Report update | **Done.** New Sec. 6 "Results at scale" (`sections/scale.tex`); laptop sections kept; report is 11 pages |
 | Pull request | Branch `implementation` is pushed. **The PR is not opened** because `gh` is not installed. The user can open it at https://github.com/niranjannagumalli/distributed-graph-algorithms/pull/new/implementation (a PR body draft is in §7) |
 
 Tests last run: EUnit **50 passed**; pytest **395 passed**, of which 297 are non-runtime and 98 are Ray/Erlang.
@@ -116,4 +125,4 @@ Follow `docs/rce.md`, and fill in its `TODO(RCE)` items as you learn them: sched
 >
 > Tests: EUnit 50 passed and pytest 395 passed. These include a check that every superstep's messages and bytes are identical across sim, Ray and Erlang.
 >
-> Not done: RCE multi-node runs at 10⁷ edges.
+> At scale (one 144-thread machine, `results-planck/`): 948 more runs at up to 10⁷ edges, worker scaling to k = 64, and two socket-pinned nodes; all pass the oracle. Not done: runs on a real multi-node cluster (no RCE access).

@@ -353,9 +353,10 @@ def fig_nodes(df, out):
             ax.bar(np.arange(len(combos)) + off, y, width, color=IMPL_COLOR[impl],
                    alpha=1.0 if j == len(ks) - 1 else 0.55, label=f"{label(impl)}, k = {k}")
     ax.axhline(1.0, color=INK2, lw=1, ls=":")
-    ax.set_xticks(range(len(combos)), [f"{g}\n{a.upper()}" for g, a in combos])
+    short = {"er-1e7": "ER 10⁷", "skew-rmat-1e7": "R-MAT 10⁷", "er-1e6": "ER 10⁶"}
+    ax.set_xticks(range(len(combos)), [f"{short.get(g, g)}\n{a.upper()}" for g, a in combos])
     ax.set_ylabel("time, 2 nodes / 1 node")
-    ax.set_title("Cost of splitting the workers over two socket-pinned nodes")
+    ax.set_title("Two socket-pinned nodes vs one runtime instance (below 1 = two nodes faster)")
     legend_below(fig, ax, 4)
     save(fig, out, "nodes")
 

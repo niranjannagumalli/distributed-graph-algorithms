@@ -4,7 +4,7 @@
   \item \textbf{Software.} Python 3.14.7, Ray 2.60.1, NumPy 2.5.5; Erlang/OTP 27.2 (ERTS 15.2).
   \item \textbf{Workers.} Unless stated otherwise, $k=8$ workers with hash partitioning.
   \item \textbf{Runs.} Each configuration has one discarded warm-up run and 3 measured runs. We plot the median with min--max error bars; the bars are mostly too small to see.
-  \item \textbf{Graph sizes.} $10^3$--$10^6$ edges here. The $10^7$-edge configurations are kept for the RCE cluster.
+  \item \textbf{Graph sizes.} $10^3$--$10^6$ edges here. The $10^7$-edge configurations, $k$ up to 64 and two nodes were run on a 144-thread machine (Sec.~\ref{sec:scale}).
   \item \textbf{Reproducing.} \texttt{make bench \&\& make report} regenerates every number and figure from the seeds. The tables behind each figure are in \texttt{results/analysis/tables/}.
 \end{tightitemize}
 
@@ -85,7 +85,7 @@ All three disconnected graphs produce correct labels and forests in both runtime
   \item Ray absorbs the first few milliseconds of each delay inside its own 5--10\,ms superstep overhead, which is why it is below the prediction at small $d$.
 \end{tightitemize}
 
-\textbf{CC (10 long supersteps): the delay was absorbed on this laptop.} An Erlang CC superstep computes for about 150\,ms per worker, and sleeping worker 0 ran no faster or slower. Instead, the other workers' compute time \emph{dropped} (Erlang max compute: 1.77\,s $\rightarrow$ 1.47\,s): eight memory-bound workers on 12 logical cores slow each other down, and a sleeping worker frees capacity. So ``the delay is added to every round'' holds only when the delay is larger than the slack in a round. This should be re-measured on exclusive RCE nodes.
+\textbf{CC (10 long supersteps): the delay was absorbed on this laptop.} An Erlang CC superstep computes for about 150\,ms per worker, and sleeping worker 0 ran no faster or slower. Instead, the other workers' compute time \emph{dropped} (Erlang max compute: 1.77\,s $\rightarrow$ 1.47\,s): eight memory-bound workers on 12 logical cores slow each other down, and a sleeping worker frees capacity. So ``the delay is added to every round'' holds only when the delay is larger than the slack in a round. Re-measured without contention, the delay is added almost in full (Sec.~\ref{sec:straggler-scale}).
 
 \subsection{Number of workers}
 \fig{workers}{0.86}{Algorithm time against the number of workers, on one 12-core machine.}
@@ -98,24 +98,28 @@ All three disconnected graphs produce correct labels and forests in both runtime
   \item \textbf{Takeaway.} On a single machine, distribution pays off only when per-worker compute clearly exceeds the per-superstep coordination cost. That cost is about 0.1\,ms for Erlang and 5--10\,ms for Ray.
 \end{tightitemize}
 
+\input{sections/scale}
+
 \section{Expected vs observed}
 \begin{center}\small
 \begin{tabularx}{\textwidth}{|p{3.0cm}|p{4.6cm}|X|}
 \hline\rowcolor{headerbg}
 \textbf{Experiment} & \textbf{Expected (proposal)} & \textbf{Observed} \\ \hline
-Increasing size & CC rounds grow with diameter; Bor\r{u}vka needs $O(\log V)$ phases & \textbf{Confirmed.} CC rounds are exactly the eccentricity of each component's smallest vertex, plus one: $\approx\log n$ on ER, $2\sqrt n$ on grids. Phases are 4--8, $\ll\lfloor\log_2 n\rfloor$. \\ \hline
-Skewed degree & Hash partitioning overloads the owners of hubs & \textbf{Wrong for hash, right for block.} Hash stays within 1.1$\times$ even on R-MAT. Block partitioning gives a 3.4$\times$ edge imbalance and 2.5$\times$ compute imbalance, which sets the pace of every round. \\ \hline
+Increasing size & CC rounds grow with diameter; Bor\r{u}vka needs $O(\log V)$ phases & \textbf{Confirmed.} CC rounds are exactly the eccentricity of each component's smallest vertex, plus one: $\approx\log n$ on ER, $2\sqrt n$ on grids. Phases are 4--8, $\ll\lfloor\log_2 n\rfloor$. At $10^7$: 11 rounds and 9 phases ($\lfloor\log_2 n\rfloor=21$). \\ \hline
+Skewed degree & Hash partitioning overloads the owners of hubs & \textbf{Wrong for hash, right for block.} Hash stays within 1.1$\times$ even on R-MAT. Block partitioning gives a 3.4$\times$ edge imbalance and 2.5$\times$ compute imbalance, which sets the pace of every round. At $10^7$ Ray's compute follows the edge imbalance too (3.2--3.5$\times$). \\ \hline
 Disconnected & Small components finish fast; the largest component sets the round count & \textbf{Half right.} The largest component sets the Bor\r{u}vka phase count, but CC rounds are set by the component with the largest \emph{diameter}: here, small paths. \\ \hline
-Ray vs Erlang & Erlang has lower per-message overhead; Ray is ahead on bulk numeric work & \textbf{Confirmed, with a crossover at $\approx10^5$ edges.} Per-superstep cost is 0.1\,ms vs 5--10\,ms below it; Ray is 1.6--3.2$\times$ faster per superstep at $10^6$. \\ \hline
-Delayed worker & The delay is added to every round & \textbf{Confirmed for short supersteps} (MSF: 82--92\% of supersteps$\times$delay). With long, compute-heavy CC rounds the delay was absorbed by the slack in each round and by reduced CPU contention. \\ \hline
+Ray vs Erlang & Erlang has lower per-message overhead; Ray is ahead on bulk numeric work & \textbf{Confirmed, with a crossover at $\approx10^5$ edges.} Per-superstep cost is 0.1\,ms vs 5--10\,ms below it; Ray is 1.6--3.2$\times$ faster per superstep at $10^6$, and 13$\times$ (CC) / 3.8$\times$ (MSF) faster at $10^7$. Ray MSF scales to 13--15$\times$ at $k=16$--32; Erlang to 6.8$\times$ at $k=64$. \\ \hline
+Delayed worker & The delay is added to every round & \textbf{Confirmed for short supersteps} (MSF: 82--92\% of supersteps$\times$delay). On the laptop, long CC rounds absorbed it. \textbf{Without CPU contention (144 threads): confirmed} (68--99\%); what remains is absorbed by load-imbalance slack. \\ \hline
+Two nodes & Crossing machines adds communication cost & \textbf{Not measurable on one machine.} Two socket-pinned nodes were 2--41\% \emph{faster} than one instance: memory locality outweighs the process boundary over loopback. \\ \hline
 \end{tabularx}
 \end{center}
 
 \section{Threats to validity and next steps}
 \begin{tightitemize}
-  \item \textbf{One machine.} All workers share 12 logical cores, so ``network'' messages are local copies or shared memory. CPU and memory-bandwidth contention distorts load balance and straggler effects. The RCE runs (2--4 exclusive nodes, distributed Erlang and a Ray cluster, $10^7$ edges) are prepared in \texttt{docs/rce.md}. Multi-node Erlang has been verified with three nodes on one host.
+  \item \textbf{No real cluster.} We never got the RCE nodes the proposal asked for. All runs are on one machine, so ``network'' messages are local copies, shared memory or loopback TCP. The $10^7$-edge, $k\le64$ and two-node runs on the 144-thread machine remove the laptop's CPU contention, but not this limitation: Sec.~\ref{sec:nodes} estimates that a 10\,Gb/s link would add time comparable to Ray's whole CC run. \texttt{docs/rce.md} has the instructions for real nodes.
+  \item \textbf{Shared, multi-socket machine.} The large machine was not reserved, so we recorded the load average with every run; the only high readings follow our own large-$k$ runs. NUMA placement made some single-worker Ray runs 3$\times$ slower (Sec.~\ref{sec:numa}). With three repeats a bimodal run can become the median; Erlang's runs were stable, Ray's with few large workers were not.
   \item \textbf{Python overhead.} Ray's numbers depend heavily on NumPy vectorisation. A per-element Python worker would be orders of magnitude slower, and Erlang's per-element code is the fairer ``plain'' baseline.
-  \item \textbf{Central partitioning.} One process reads and splits the graph in both runtimes. At $10^7$ edges this phase and the shipping of partitions (``setup'') could dominate; it is reported separately for that reason.
+  \item \textbf{Central partitioning.} One process reads and splits the graph in both runtimes. At $10^7$ edges this phase and the shipping of partitions (``setup'') take 3.2--5.7\,s (Ray) and 14--15\,s (Erlang), about as long as the algorithm itself or longer. Workers that read their own share of the file would remove this bottleneck.
   \item \textbf{No fault tolerance.} A worker crash aborts the run by design. Recovery would need checkpoints at barriers.
   \item \textbf{Algorithmic variants left out:}
   \begin{tightitemize}[1.5pt]

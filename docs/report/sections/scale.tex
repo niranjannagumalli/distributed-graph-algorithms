@@ -1,0 +1,116 @@
+\section{Results at scale}
+\label{sec:scale}
+We did not get access to the RCE cluster. Instead, we repeated every experiment on one large shared machine (``planck''), with the same configuration files and no size cap, so the $10^7$-edge graphs are included. Two new experiments use the extra cores: worker scaling up to $k=64$, and an emulation of two nodes.
+\begin{tightitemize}
+  \item \textbf{Machine.} 2 $\times$ AMD EPYC 9365: 72 cores and 144 hardware threads in two sockets, with 2 NUMA nodes and 377\,GB RAM. The OS is Ubuntu 24.04. The software versions are identical to the laptop runs (Python 3.14.7, Ray 2.60.1, OTP 27.2 / ERTS 15.2).
+  \item \textbf{Shared, not exclusive.} Other users were logged in, so every run records the host's 1-minute load average. The median was 4.1. All 88 runs above 8 directly follow one of our own runs with $k\ge16$, because the load average lags behind. We found no sign of interference from other users' jobs.
+  \item \textbf{Runs.} The same protocol as before: one warm-up run and three measured runs. In total, \textbf{948} runs were made, and all of them pass the oracle. \texttt{scripts/bench-all.sh} reproduces them into \texttt{results-planck/}.
+\end{tightitemize}
+
+\subsection{$10^7$ edges}
+\begin{center}\small
+\begin{tabular}{llrrrrrr}
+\toprule
+ & & \multicolumn{3}{c}{CC} & \multicolumn{3}{c}{MSF} \\ \cmidrule(lr){3-5}\cmidrule(lr){6-8}
+graph & runtime & supersteps & partition+setup & algorithm & supersteps (phases) & partition+setup & algorithm \\ \midrule
+ER $10^6$ & Ray    & 10 & 0.5\,s  & 0.13\,s & 103 (8) & 0.5\,s  & 0.54\,s \\
+          & Erlang & 10 & 1.5\,s  & 1.07\,s & 103 (8) & 1.3\,s  & 1.77\,s \\
+ER $10^7$ & Ray    & 11 & 3.2\,s  & 1.07\,s & 121 (9) & 5.7\,s  & 5.91\,s \\
+          & Erlang & 11 & 14.4\,s & 14.0\,s & 121 (9) & 14.7\,s & 22.7\,s \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{tightitemize}
+  \item \textbf{Rounds keep their shape.} Going from $10^6$ to $10^7$ edges adds one CC round (10 $\rightarrow$ 11). MSF needs 9 Bor\r{u}vka phases, far below $\lfloor\log_2 n\rfloor=21$. The algorithm time grows roughly linearly in $m$ (8--13$\times$ for 10$\times$ the edges).
+  \item \textbf{Central partitioning now matters.} For Ray CC, loading, partitioning and starting the workers take 3.9\,s, almost four times the 1.07\,s the algorithm itself needs. For Erlang the corresponding cost is 16\,s, about as long as the algorithm. The Erlang partitioner (6.1\,s) and the shipping of partitions into the worker processes (setup, 8.3\,s) are the costly parts. Parallel loading, where each worker reads its own share of the file, is the obvious next step.
+  \item \textbf{Ray vs Erlang at $10^7$ edges:} Ray is 13$\times$ faster on CC and 3.8$\times$ faster on MSF. A CC superstep, which is one sweep over all edges, costs 97\,ms on Ray and 1.27\,s on Erlang.
+\end{tightitemize}
+
+\subsection{Ray vs Erlang on a faster machine}
+\begin{tightitemize}
+  \item \textbf{The fixed costs shrink, but their ratio stays.} On planck Ray starts 8 actors in 0.12\,s; on the laptop this took 0.8\,s. The Ray per-superstep floor drops from 5--10\,ms to 2--3\,ms. Erlang's floor drops to 0.08--0.17\,ms. Small graphs are still 18--23$\times$ faster on Erlang.
+  \item \textbf{The CC crossover moves down a decade.} Erlang now wins CC only up to $10^4$ edges; at $10^5$, Ray is ahead (24\,ms vs 71\,ms), where on the laptop Erlang still won. The MSF crossover stays between $10^5$ and $10^6$ edges.
+  \item \textbf{Ray gains more from the faster cores.} At $10^6$ edges, Ray CC is 4.3$\times$ faster than on the laptop and Erlang CC only 1.7$\times$, because NumPy's vectorised sweeps profit more from the newer CPU.
+\end{tightitemize}
+
+\subsection{Worker scaling up to $k=64$}
+\figp{scale}{0.86}{Algorithm time (top) and speedup relative to $k=1$ (bottom) on two $10^7$-edge graphs. One runtime instance on the 144-thread machine.}
+
+\begin{tightitemize}
+  \item \textbf{Ray MSF scales almost linearly up to $k=8$} on ER-$10^7$: the speedup is 7.95$\times$ (47.8\,s $\rightarrow$ 6.0\,s), 13.4$\times$ at $k=16$, and at most 15.2$\times$ at $k=32$. At $k=64$ it is slower again (10.7$\times$).
+  \begin{tightitemize}[1.5pt]
+    \item The reason is coordination. The time not spent computing by the busiest worker grows from 7\,ms per superstep at $k=8$ to 21\,ms at $k=64$, because every superstep has up to $k(k{-}1)$ actor calls.
+    \item At $k=64$ that is 2.6\,s of the 4.5\,s total.
+    \item The scaling holds up against a conservative baseline. Ray runs with few, large workers vary more than Erlang's (whose repeats agree within about 3\%): the $k=1$ runs took 41.4--48.2\,s, and the speedup is super-linear at $k=4$ (4.4$\times$), both pointing to memory placement (Sec.~\ref{sec:numa}). Measured against the \emph{fastest} $k=1$ run, Ray MSF still reaches 6.9$\times$ at $k=8$ and 13.1$\times$ at $k=32$.
+  \end{tightitemize}
+  \item \textbf{Erlang keeps improving up to $k=64$, but more slowly:} MSF reaches 6.8$\times$ (78.7\,s $\rightarrow$ 11.5\,s) and R-MAT CC 9.4$\times$.
+  \begin{tightitemize}[1.5pt]
+    \item The time the busiest worker is not computing stays at 14--18\,ms per superstep from $k=8$ to $k=64$, so coordination overhead is not what limits it.
+    \item What limits it is compute. Communication grows with $k$: on ER-$10^7$ MSF, the bytes double from 0.81\,GB to 1.70\,GB between $k=8$ and $k=64$. Erlang pays a map lookup per received item, so the busiest worker's compute only halves while $k$ grows eightfold.
+  \end{tightitemize}
+  \item \textbf{Erlang ER CC scales worst} (3.2$\times$ at $k=64$). This is the same effect as on the laptop: on a low-skew graph, $1-1/k$ of all edges are cut edges, and the bytes grow from 0.25\,GB ($k=2$) to 1.87\,GB ($k=64$).
+  \item \textbf{Ray CC is too short to scale.} For $k\ge2$ it finishes in 0.76--1.4\,s on ER-$10^7$ and in 0.1--0.3\,s on R-MAT-$10^7$, only 6--11 supersteps. At this length, timing noise and the per-superstep floor dominate, and the $k=1$ runs were bimodal (Sec.~\ref{sec:numa}).
+  \item \textbf{Best absolute times} on ER-$10^7$: CC takes 0.76\,s with Ray ($k=64$) and 7.6\,s with Erlang ($k=64$); MSF takes 3.2\,s with Ray ($k=32$) and 11.5\,s with Erlang ($k=64$).
+\end{tightitemize}
+
+\subsection{Skew at $10^7$ edges}
+\begin{tightitemize}
+  \item \textbf{Hash partitioning stays balanced:} on R-MAT-$10^7$ the edge max/mean is 1.015, and the compute max/mean is $\le$1.05 for Erlang and $\le$1.22 for Ray.
+  \item \textbf{Block partitioning now hurts both runtimes equally.} Worker 0 again stores 3.4$\times$ the mean number of edges.
+  \begin{tightitemize}[1.5pt]
+    \item The compute imbalance follows the edges for Erlang (2.8--2.9$\times$) and now also for Ray (3.2--3.5$\times$). On the laptop at $10^6$ edges, Ray showed only 1.5--2.2$\times$, because NumPy's fixed per-call costs diluted the imbalance; with ten times as many edges per call, they no longer do.
+    \item Block partitioning makes Erlang 2.4$\times$ slower (CC and MSF) and Ray 2.2$\times$ (CC) to 2.8$\times$ (MSF).
+  \end{tightitemize}
+\end{tightitemize}
+
+\subsection{Delayed worker, re-measured}
+\label{sec:straggler-scale}
+On the laptop, the CC delay seemed to be absorbed: Erlang even became faster. We had blamed CPU contention, and planck, with 144 threads for 8 workers, removes it. With worker 0 sleeping 50\,ms per superstep at $m=10^6$:
+
+\begin{center}\small
+\begin{tabular}{lrrrr}
+\toprule
+slowdown / (supersteps $\times$ delay) & Ray CC & Erlang CC & Ray MSF & Erlang MSF \\ \midrule
+laptop (12 threads)   & 15\% & $-$14\% & 82\% & 92\% \\
+planck (144 threads)  & 91\% &  68\%   & 99\% & 90\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{tightitemize}
+  \item \textbf{Without contention, the delay is added to every round,} as the proposal predicted. On ER-$10^5$, where supersteps are short, all four cases come out at 93--101\%.
+  \item \textbf{The remaining gap is load-imbalance slack.} A delayed worker holds up the barrier only by $\max(0,\,d + c_0 - \max_{w\neq0} c_w)$, where $c_w$ is worker $w$'s compute in that superstep. Erlang CC supersteps compute for about 100\,ms with visible imbalance, so a 5\,ms delay disappears entirely (1\,ms of 50\,ms predicted), and 50\,ms is absorbed by about 15\,ms per round.
+  \item The laptop's negative slowdown was therefore contention: a sleeping worker freed a core for the others.
+\end{tightitemize}
+
+\subsection{Two nodes on one machine}
+\label{sec:nodes}
+\figp{nodes}{0.86}{Algorithm time with the workers split over two socket-pinned nodes, relative to one runtime instance with the same $k$. Both send exactly the same messages.}
+
+\texttt{scripts/two-node.sh} starts two Ray nodes and two Erlang worker VMs. Each one is pinned with \texttt{numactl} to one CPU socket and that socket's memory. The workers are spread evenly over both: Ray uses its \texttt{SPREAD} strategy, and Erlang places them round-robin. About half of all messages therefore cross a process boundary over TCP. For Ray, large payloads move between the two object stores; for Erlang, messages go over the distribution protocol instead of being copied inside one VM. We ran $k=16$ and $k=32$ and compared each against one unpinned instance with the same $k$.
+\begin{tightitemize}
+  \item \textbf{Two nodes were faster in all 24 configurations:} 0.64--0.98$\times$ the single-instance time for Ray, and 0.59--0.94$\times$ for Erlang.
+  \begin{tightitemize}[1.5pt]
+    \item On ER-$10^7$ MSF with $k=32$, Erlang drops from 12.9\,s to 9.0\,s and Ray from 3.18\,s to 2.84\,s.
+    \item Erlang's setup also gets faster (ER-$10^7$ CC, $k=32$: 4.4\,s $\rightarrow$ 2.7\,s), even though the partitions must now be copied to another VM.
+  \end{tightitemize}
+  \item \textbf{Memory locality beats the cost of crossing the boundary.}
+  \begin{tightitemize}[1.5pt]
+    \item One Erlang VM runs 144 schedulers across both sockets, so a worker process can run on one socket while its heap sits on the other. A single Ray instance likewise places its actor processes on either socket.
+    \item Pinning keeps every worker's memory local. Section~\ref{sec:numa} shows how large that effect can be.
+    \item Loopback TCP is, by comparison, only a memory copy.
+  \end{tightitemize}
+  \item \textbf{This is not a network measurement.} A real interconnect adds latency and has limited bandwidth. For example, ER-$10^7$ CC with $k=32$ sends 1.7\,GB, so about 0.9\,GB would cross between two nodes; at 10\,Gb/s that alone is roughly 0.7\,s. That is small next to Erlang's 6\,s, but comparable to Ray's entire 1.2\,s. The cross-node cost on a real cluster therefore remains open, and Ray would feel it first.
+\end{tightitemize}
+
+\subsection{A NUMA effect in single-worker runs}
+\label{sec:numa}
+The Ray CC runs on ER-$10^7$ with $k=1$ were bimodal: 1.2\,s or 3.3--3.5\,s, with the same compute and no communication at all. We re-ran this single-worker job 8 times unpinned and 8 times pinned to socket 0 (\texttt{scripts/numa-probe.sh}):
+\begin{tightitemize}
+  \item \textbf{Unpinned:} 6 runs took 1.13--1.15\,s and 2 runs took 3.5\,s.
+  \item \textbf{Pinned} (CPU and memory on socket 0): all 8 runs took 1.12--1.21\,s.
+\end{tightitemize}
+This is consistent with the worker's memory sometimes ending up on the other socket. CC's random label lookups are memory-latency bound, so remote memory costs a factor of 3.
+\begin{tightitemize}
+  \item \textbf{Consequence for Fig.~\ref{fig:p-scale}.} The $k=1$ median for Ray CC on ER-$10^7$ (3.3\,s) is a slow-mode run, so Ray CC's speedups there are overstated. Against the fast mode (1.15\,s), Ray CC improves at most 1.5$\times$ (at $k=64$). We probed only this case; other $k=1$ medians may contain the same effect.
+  \item \textbf{Lesson.} On multi-socket machines, pin the processes, or at least report more repeats than three, so that a bimodal distribution becomes visible.
+\end{tightitemize}

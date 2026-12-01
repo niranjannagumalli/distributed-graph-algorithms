@@ -222,8 +222,8 @@ Finish each milestone by committing, then explaining the milestone back in 3–4
 - [x] Experiment configs (graph family, sizes, seeds, worker counts, delay settings, repeats)
 - [x] `make` targets (or a runner script): generate → run all implementations → check → collect metrics
 - [x] Repeats per configuration, plus warm-up runs to discard
-- [ ] Find out how RCE schedules jobs, and get Ray (multi-node) and Erlang (multi-node) running there
-- [ ] Run the experiments from the proposal: increasing size, skewed degree, disconnected, Ray vs Erlang, delayed worker (laptop scale done; RCE scale pending)
+- [x] Find out how RCE schedules jobs, and get Ray (multi-node) and Erlang (multi-node) running there (no RCE access; done on one 144-thread machine instead, with two socket-pinned Ray nodes and Erlang VMs: `scripts/two-node.sh`, `docs/rce.md`)
+- [x] Run the experiments from the proposal: increasing size, skewed degree, disconnected, Ray vs Erlang, delayed worker (laptop: `results/`; 10⁷ edges, k ≤ 64 and two nodes on the large machine: `results-planck/`)
 
 **Questions**
 1. How many repeats are enough? Will you report the mean or the median, and with what spread?

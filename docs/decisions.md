@@ -145,4 +145,4 @@ The schema validator is `dga validate` (`metrics.validate`). It is applied to ev
    - the full experiment config, copied to `results/<exp>/config.toml`
    - graph id, family, seed and parameters as `tags`
    - whether the run passed the oracle (`tags.check`)
-3. **Largest graph per worker.** On the laptop (15 GB RAM), 10⁶–2·10⁶ edges run comfortably. The Erlang run on a 2·10⁶-edge R-MAT peaked at about 1.9 GB RSS for the whole VM, and Ray is lower. The 10⁷-edge configs are only meant for RCE (32–64 GB per node). `DGA_MAX_M` skips the larger graphs when running locally.
+3. **Largest graph per worker.** On the laptop (15 GB RAM), 10⁶–2·10⁶ edges run comfortably. The Erlang run on a 2·10⁶-edge R-MAT peaked at about 1.9 GB RSS for the whole VM, and Ray is lower. The 10⁷-edge configs need a bigger machine. Measured on the 144-thread machine (2026-12-01), the whole Erlang VM peaks at **7.2 GB RSS (CC) and 7.8 GB (MSF)** on ER-10⁷ with k = 8, below the 10 GB we had extrapolated. `DGA_MAX_M` skips the larger graphs when running locally.
