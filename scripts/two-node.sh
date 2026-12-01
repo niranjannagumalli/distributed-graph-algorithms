@@ -19,6 +19,9 @@ NUMA0=${DGA_NUMA0:-0}
 NUMA1=${DGA_NUMA1:-1}
 CPUS=${DGA_NODE_CPUS:-$(( $(nproc) / 2 ))}
 RAY="$ROOT/.venv/bin/ray"
+# Ray's Unix sockets live under <temp-dir>/session_<time>_<pid>/sockets/ and Linux caps socket
+# paths at 107 bytes, so keep the temp dir short (a path inside the checkout was 1 byte too long).
+RAYTMP=${DGA_RAY_TMP:-/tmp/dga-ray-$(id -u)}
 # Ray 2.60 token auth: the head reuses ~/.ray/auth_token; joining nodes, `ray status` and the
 # driver only send it when RAY_AUTH_MODE=token. Export the same in the shell that runs `dga bench`.
 export RAY_AUTH_MODE=token
@@ -29,7 +32,7 @@ pin() { node=$1; shift; numactl --cpunodebind="$node" --membind="$node" "$@"; }
 case "${1:-}" in
 start-ray)
     pin "$NUMA0" "$RAY" start --head --port="$PORT" --num-cpus="$CPUS" --include-dashboard=false \
-        --temp-dir="$STATE/ray" --node-manager-port=36400 --object-manager-port=36401 \
+        --temp-dir="$RAYTMP" --node-manager-port=36400 --object-manager-port=36401 \
         --min-worker-port=37000 --max-worker-port=37999 --disable-usage-stats
     pin "$NUMA1" "$RAY" start --address="127.0.0.1:$PORT" --num-cpus="$CPUS" \
         --node-manager-port=36410 --object-manager-port=36411 \

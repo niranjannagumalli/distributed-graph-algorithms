@@ -19,9 +19,9 @@ echo "$(stamp) host=$(hostname) cpus=$(nproc) git=$(git rev-parse --short HEAD) 
 for e in $EXPS; do
     case "$e" in
     nodes-2node)
+        trap 'scripts/two-node.sh stop-ray; scripts/two-node.sh stop-erl' EXIT   # also on failure
         scripts/two-node.sh start-erl </dev/null
         scripts/two-node.sh start-ray </dev/null >/dev/null
-        trap 'scripts/two-node.sh stop-ray; scripts/two-node.sh stop-erl' EXIT
         echo "$(stamp) == nodes (2node)"
         RAY_AUTH_MODE=token DGA_RAY_ADDRESS=127.0.0.1:${DGA_RAY_PORT:-36379} \
             DGA_ERL_NODES="dgaw0@$(hostname -s),dgaw1@$(hostname -s)" \
