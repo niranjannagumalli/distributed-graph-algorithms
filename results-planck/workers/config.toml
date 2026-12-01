@@ -1,0 +1,26 @@
+# Worker count (strong scaling) on a fixed graph: Ray vs Erlang.
+name = "workers"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [1, 2, 4, 8]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "er-1e5"
+family = "er"
+n = 25000
+m = 100000
+quick = true
+
+[[graphs]]
+id = "er-1e6"
+family = "er"
+n = 250000
+m = 1000000
+
+[[graphs]]
+id = "skew-rmat-1e6"
+family = "rmat"
+n = 131072
+m = 1000000

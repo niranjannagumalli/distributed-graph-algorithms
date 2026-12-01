@@ -1,0 +1,31 @@
+# One runtime instance vs two "nodes" on one machine. Run this config twice with the same k:
+#   DGA_DEPLOY=single  : one Ray instance / one Erlang VM using the whole machine
+#   DGA_DEPLOY=2node   : two Ray nodes / two Erlang worker VMs, each pinned with numactl to one
+#                        CPU socket and its memory; workers are spread over both, so about half of
+#                        all messages cross a process boundary over TCP (loopback).
+# See docs/rce.md section "Two nodes on one machine" for the start commands.
+name = "nodes"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [16, 32]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "er-1e6"
+family = "er"
+n = 250000
+m = 1000000
+quick = true
+
+[[graphs]]
+id = "er-1e7"
+family = "er"
+n = 2500000
+m = 10000000
+
+[[graphs]]
+id = "skew-rmat-1e7"
+family = "rmat"
+n = 1048576
+m = 10000000
