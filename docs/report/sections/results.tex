@@ -124,17 +124,3 @@ Ray vs Erlang & Erlang has lower per-message overhead; Ray is ahead on bulk nume
 Delayed worker & The delay is added to every round & \textbf{Confirmed for short supersteps} (MSF: 82--92\% of supersteps$\times$delay). With long, compute-heavy CC rounds the delay was absorbed by the slack in each round and by reduced CPU contention. \\ \hline
 \end{tabularx}
 \end{center}
-
-\section{Threats to validity and next steps}
-\begin{tightitemize}
-  \item \textbf{One machine.} All workers share 12 logical cores, so ``network'' messages are local copies or shared memory. CPU and memory-bandwidth contention distorts load balance and straggler effects. Both implementations can place workers on other machines (a Ray cluster, or distributed Erlang nodes); multi-node Erlang was verified with three nodes on one host, but no timings across real machines are reported here. Runs on several dedicated nodes at $10^7$ edges are the natural next step, especially to see whether the Ray--Erlang crossover and the worker scaling change once messages cross a network.
-  \item \textbf{Python overhead.} Ray's numbers depend heavily on NumPy vectorisation. A per-element Python worker would be orders of magnitude slower, and Erlang's per-element code is the fairer ``plain'' baseline.
-  \item \textbf{Central partitioning.} One process reads and splits the graph in both runtimes. At $10^7$ edges this phase and the shipping of partitions (``setup'') could dominate; it is reported separately for that reason.
-  \item \textbf{No fault tolerance.} A worker crash aborts the run by design. Recovery would need checkpoints at barriers.
-  \item \textbf{Algorithmic variants left out:}
-  \begin{tightitemize}[1.5pt]
-    \item asynchronous (Gauss--Seidel) label propagation, which needs fewer rounds but is not deterministic;
-    \item shortcutting or pointer jumping for CC;
-    \item edge-cut-minimising partitioners.
-  \end{tightitemize}
-\end{tightitemize}
