@@ -52,11 +52,11 @@ There is **one JSON object per run, one per line**. Per-superstep and per-worker
 | `timings.total_s` | float | load through writing results |
 | `supersteps` | int | number of BSP supersteps (barriers) |
 | `phases` | int | CC: equal to `supersteps` (one round = one superstep). MSF: number of Borůvka phases that merged something |
-| `worker_info[w]` | obj | `owned_vertices`, `ghost_vertices`, `local_edges` (directed edges stored), `node` |
+| `worker_info[w]` | obj | `owned_vertices`, `ghost_vertices`, `local_edges` (directed edges stored), `node` (Erlang node name, or host name for Ray); Ray also has `ray_node` (Ray node id prefix, which tells apart several Ray nodes on one host) |
 | `steps[j]` | obj | one entry per superstep, see below |
 | `result` | obj | CC: `{"components"}`. MSF: `{"msf_edges", "msf_weight"}` |
 | `env` | obj | host, runtime and version, timestamp, … (free-form) |
-| `tags` | obj | added by the benchmark harness: experiment, graph id, family, seed, repeat, `check` (whether it passed the oracle) |
+| `tags` | obj | added by the benchmark harness: experiment, graph id, family, seed, repeat, `check` (whether it passed the oracle), `load1` (host 1-minute load average just before the run), `deploy` (`DGA_DEPLOY`: `single` by default, `2node` for `scripts/two-node.sh`) |
 
 Each `steps[j]` entry has the scalar fields `seq` (= j), `name` (the superstep name, §7), `phase`, `wall_s` (as measured by the coordinator, barrier included) and `active` (total pending work items). The following fields are **lists of length k**, indexed by worker:
 

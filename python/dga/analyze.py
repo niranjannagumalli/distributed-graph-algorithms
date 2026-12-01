@@ -77,7 +77,7 @@ def _has_tabulate():
 def legend_below(fig, ax, ncol=4):
     """One shared legend under the panels, so it never covers data."""
     h, lab = ax.get_legend_handles_labels()
-    fig.legend(h, lab, loc="upper center", bbox_to_anchor=(0.5, -0.03), ncol=ncol)
+    fig.legend(h, lab, loc="upper center", bbox_to_anchor=(0.5, -0.03), ncol=ncol, handlelength=3.2)
 
 
 def errbar(ax, x, d, col, **kw):
@@ -290,6 +290,76 @@ def fig_workers(df, out):
     save(fig, out, "workers")
 
 
+def fig_scale(df, out):
+    """Worker scaling on a large machine: time and speedup vs k (speedup relative to k = 1)."""
+    d = df[df.experiment == "scale"]
+    if d.empty:
+        return
+    s = med(d, ["graph_id", "m", "algo", "impl", "workers"],
+            ["algo_s", "compute_max_s", "rounds_wall_s", "supersteps", "messages", "bytes"])
+    base = s[s.workers == 1].set_index(["graph_id", "algo", "impl"]).algo_s
+    s["speedup"] = [base.get((r.graph_id, r.algo, r.impl), np.nan) / r.algo_s for r in s.itertuples()]
+    s["efficiency"] = s.speedup / s.workers
+    table(s[["graph_id", "algo", "impl", "workers", "supersteps", "algo_s", "speedup", "efficiency",
+             "compute_max_s", "messages", "bytes"]], out, "scale")
+    gids = [g for g in ("er-1e7", "skew-rmat-1e7", "er-1e6") if g in set(s.graph_id)][:2]
+    ks = sorted(set(s.workers))
+    fig, axes = plt.subplots(2, len(gids), figsize=(3.6 * len(gids), 5.0), squeeze=False)
+    for j, gid in enumerate(gids):
+        for impl in ("ray", "erlang"):
+            for algo in ("cc", "msf"):
+                x = s[(s.graph_id == gid) & (s.impl == impl) & (s.algo == algo)].sort_values("workers")
+                kw = dict(color=IMPL_COLOR[impl], marker=IMPL_MARK[impl], ls=ALGO_STYLE[algo],
+                          label=label(impl, algo))
+                errbar(axes[0][j], x.workers, x, "algo_s", **kw)
+                axes[1][j].plot(x.workers, x.speedup, **kw)
+        axes[1][j].plot(ks, ks, color=INK2, ls=":", lw=1.2, label="ideal")
+        for ax in axes[:, j]:
+            ax.set_xscale("log", base=2)
+            ax.set_xticks(ks, [str(k) for k in ks])
+        axes[0][j].set_yscale("log"), axes[1][j].set_yscale("log", base=2)
+        axes[0][j].set_title(gid), axes[1][j].set_xlabel("workers k")
+    axes[0][0].set_ylabel("algorithm time (s)"), axes[1][0].set_ylabel("speedup vs k = 1")
+    legend_below(fig, axes[1][0], 5)
+    save(fig, out, "scale")
+
+
+def fig_nodes(df, out):
+    """Same k, one runtime instance vs two socket-pinned 'nodes' (tag `deploy`)."""
+    d = df[df.experiment == "nodes"]
+    if d.empty or "deploy" not in d:
+        return
+    s = med(d, ["graph_id", "algo", "impl", "workers", "deploy"],
+            ["algo_s", "rounds_wall_s", "supersteps", "setup_s", "messages", "bytes"])
+    s["ms_per_step"] = 1e3 * s.algo_s / s.supersteps
+    single = s[s.deploy == "single"].set_index(["graph_id", "algo", "impl", "workers"]).algo_s
+    s["vs_single"] = [r.algo_s / single.get((r.graph_id, r.algo, r.impl, r.workers), np.nan)
+                      for r in s.itertuples()]
+    table(s[["graph_id", "algo", "impl", "workers", "deploy", "supersteps", "algo_s", "ms_per_step",
+             "vs_single", "setup_s", "bytes"]], out, "nodes")
+    two = s[(s.deploy != "single") & s.vs_single.notna()]
+    if two.empty:
+        return
+    gids = [g for g in ("er-1e7", "skew-rmat-1e7", "er-1e6") if g in set(two.graph_id)]
+    combos = [(g, a) for g in gids for a in ("cc", "msf")]
+    ks = sorted(set(two.workers))
+    fig, ax = plt.subplots(figsize=(7.2, 2.7))
+    width = 0.8 / (2 * len(ks))
+    for i, impl in enumerate(("ray", "erlang")):
+        for j, k in enumerate(ks):
+            x = two[(two.impl == impl) & (two.workers == k)].set_index(["graph_id", "algo"])
+            y = [x.vs_single.get(c, np.nan) for c in combos]
+            off = (i * len(ks) + j - (2 * len(ks) - 1) / 2) * width
+            ax.bar(np.arange(len(combos)) + off, y, width, color=IMPL_COLOR[impl],
+                   alpha=1.0 if j == len(ks) - 1 else 0.55, label=f"{label(impl)}, k = {k}")
+    ax.axhline(1.0, color=INK2, lw=1, ls=":")
+    ax.set_xticks(range(len(combos)), [f"{g}\n{a.upper()}" for g, a in combos])
+    ax.set_ylabel("time, 2 nodes / 1 node")
+    ax.set_title("Cost of splitting the workers over two socket-pinned nodes")
+    legend_below(fig, ax, 4)
+    save(fig, out, "nodes")
+
+
 def main(args) -> int:
     df, recs = load(args.dirs)
     if df.empty:
@@ -307,5 +377,7 @@ def main(args) -> int:
     fig_disconnected(df, out)
     fig_straggler(df, out)
     fig_workers(df, out)
+    fig_scale(df, out)
+    fig_nodes(df, out)
     print(f"wrote {out}/figures and {out}/tables ({len(df)} runs)")
     return 0

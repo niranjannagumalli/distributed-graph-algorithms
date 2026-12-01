@@ -15,7 +15,7 @@ Every output is checked against a sequential oracle (union-find / Kruskal).
 | [docs/specifications.md](docs/specifications.md), [docs/plan/submission.md](docs/plan/submission.md) | the assignment and our proposal |
 | [docs/formats.md](docs/formats.md) | graph, output and metrics formats; message types; partitioner |
 | [docs/decisions.md](docs/decisions.md) | design decisions, milestone by milestone |
-| [docs/rce.md](docs/rce.md) | multi-node runs (Ray cluster, distributed Erlang) |
+| [docs/rce.md](docs/rce.md) | runs at scale: the large-machine setup we used, two-node emulation, real multi-node clusters |
 | [docs/report/report.pdf](docs/report/report.pdf) | final report with the results |
 | [viz/](viz/README.md) | interactive lecture slides for both algorithms |
 
@@ -37,6 +37,8 @@ uv run dga validate m.jsonl
 
 Experiments: `make bench-size` (also `skew`, `disconnected`, `straggler`, `workers`) or `make bench` for all of them. Then `make analyze` writes the figures and tables to `results/analysis/`, and `make report` builds the PDF. On a laptop, `DGA_MAX_M=1000000` skips the 10⁷-edge graphs.
 
+At scale (10⁷ edges, k up to 64, two socket-pinned nodes): `scripts/bench-all.sh` runs every experiment, including `scale` and `nodes`, into `results-planck/`; see [docs/rce.md](docs/rce.md).
+
 ## Layout
 
 ```
@@ -49,5 +51,7 @@ erlang/src/          dga_graph  dga_partition  dga_worker (gen_server)  dga_coor
 erlang/bin/          dga-erl (run), dga-erl-node (start a worker node)
 tests/               pytest suites + fixtures;   erlang/test/  EUnit
 experiments/*.toml   experiment configs (graphs are regenerated from seeds into data/)
-results/<exp>/       metrics.jsonl + config.toml;  results/analysis/  figures + tables
+scripts/             bench-all.sh (every experiment at scale), two-node.sh (two pinned nodes on one host)
+results/<exp>/       laptop runs: metrics.jsonl + config.toml;  results/analysis/  figures + tables
+results-planck/      the same, from the 144-thread machine (10⁷ edges, scale, nodes)
 ```

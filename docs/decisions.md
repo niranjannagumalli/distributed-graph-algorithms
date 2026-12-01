@@ -24,6 +24,7 @@ The coordinator runs in the CLI process and calls `dga_worker_sup:start_worker/2
 **Q5. RCE without sudo.**
 - Python: `uv` is a single static binary in `~/.local/bin`. `uv sync` downloads a standalone CPython 3.14 and the locked wheels into `.venv`.
 - Erlang: unpack a prebuilt OTP 27 into `~/.local/otp/` (as on our laptops), or build it with `kerl`. `rebar3` is a single escript.
+- What we actually did (2026-12-01): we never got RCE; the large runs used one 144-thread machine (planck). There, Erlang came from conda-forge (`micromamba create -p … erlang==27.2`, no sudo, no compiler), and the shared account's own `uv` and CPython (3.14.0rc3, which crashed Ray workers) were bypassed with a private `uv` and `UV_PYTHON=3.14.7`, so the versions match the laptop runs exactly.
 
 Details are in `docs/rce.md`.
 

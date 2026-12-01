@@ -10,6 +10,8 @@ repeat, check result, ...) and is appended to results/<experiment>/metrics.jsonl
 Graphs are generated once into data/<graph id>.txt from their seed (never committed).
 Multi-node runs: set DGA_RAY_ADDRESS for Ray, and DGA_ERL_NODES (comma-separated node names)
 plus DGA_ERL_FLAGS (e.g. "-sname coord -setcookie dga") for Erlang. See docs/rce.md.
+DGA_DEPLOY (default "single") is copied into every record's tags so that runs of the same config
+under different deployments (one VM vs several nodes) can be told apart in the analysis.
 """
 
 from __future__ import annotations
@@ -111,6 +113,7 @@ def main(args) -> int:
             straggler = {"worker": cfg["straggler_worker"] % k, "delay_ms": float(delay)} if delay else None
             out = Path(td) / f"out.{algo}"
             for rep in range(-warmup, repeats):
+                load1 = os.getloadavg()[0]             # shared machines: record how busy the host was
                 rec = run_one(impl, graph, algo, k, scheme, straggler, out)
                 res = check(graph, algo, out)
                 if not res.ok:
@@ -120,7 +123,8 @@ def main(args) -> int:
                     continue
                 rec["tags"] = {"experiment": cfg["name"], "graph_id": gspec["id"],
                                "family": gspec["family"], "seed": gspec.get("seed", 1),
-                               "repeat": rep, "check": res.ok,
+                               "repeat": rep, "check": res.ok, "load1": round(load1, 2),
+                               "deploy": os.environ.get("DGA_DEPLOY", "single"),
                                **{f"g_{k_}": v for k_, v in gspec.items()
                                   if k_ not in ("id", "family", "seed", "quick")}}
                 M.validate(rec)

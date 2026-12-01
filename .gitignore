@@ -20,3 +20,6 @@ docs/**/*.toc
 docs/**/*.fls
 docs/**/*.fdb_latexmk
 docs/**/*.synctex.gz
+
+# scripts/two-node.sh state (Ray temp dir, Erlang node PIDs and logs)
+.two-node/

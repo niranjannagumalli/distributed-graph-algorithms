@@ -1,0 +1,28 @@
+# Worker scaling at 10^7 edges on one large machine (planck: 2 x 36-core EPYC, 144 threads).
+# The laptop-scale `workers` experiment stops at k = 8; this one goes to k = 64 on graphs large
+# enough that per-worker compute, not per-superstep overhead, can dominate.
+name = "scale"
+algos = ["cc", "msf"]
+impls = ["ray", "erlang"]
+workers = [1, 2, 4, 8, 16, 32, 64]
+repeats = 3
+warmup = 1
+
+[[graphs]]
+id = "er-1e6"
+family = "er"
+n = 250000
+m = 1000000
+quick = true
+
+[[graphs]]
+id = "er-1e7"
+family = "er"
+n = 2500000
+m = 10000000
+
+[[graphs]]
+id = "skew-rmat-1e7"
+family = "rmat"
+n = 1048576
+m = 10000000

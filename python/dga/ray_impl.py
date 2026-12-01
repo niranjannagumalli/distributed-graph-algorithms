@@ -59,7 +59,9 @@ class RayWorker:
         return self.cond
 
     async def ready(self):
-        return {"worker": self.wid, "node": socket.gethostname(), **self.core.info()}
+        # ray_node tells apart several Ray nodes on one host (scripts/two-node.sh)
+        return {"worker": self.wid, "node": socket.gethostname(),
+                "ray_node": ray.get_runtime_context().get_node_id()[:12], **self.core.info()}
 
     async def set_peers(self, peers):
         self.peers = peers
