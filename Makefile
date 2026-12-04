@@ -6,7 +6,7 @@ UV  ?= uv
 DGA  = $(UV) run dga
 EXPERIMENTS = size skew disconnected straggler workers vertex_cost
 
-.PHONY: setup compile test test-py test-erl test-fast bench bench-quick analyze report clean distclean help $(addprefix bench-,$(EXPERIMENTS))
+.PHONY: setup compile test test-py test-erl test-fast bench bench-quick analyze report slides-data clean distclean help $(addprefix bench-,$(EXPERIMENTS))
 
 help:
 	@echo "make setup        install Python deps (uv sync) and compile the Erlang app"
@@ -15,6 +15,7 @@ help:
 	@echo "make bench        run every experiment;  make bench-quick: smallest sizes, 1 repeat"
 	@echo "make analyze      tables + plots for every results/<exp>/"
 	@echo "make report       analyze, then build docs/report/report.pdf"
+	@echo "make slides-data  refresh the data behind the results slides (viz/results)"
 
 setup:
 	$(UV) sync
@@ -47,6 +48,11 @@ analyze:
 
 report: analyze
 	cd docs/report && latexmk -pdf -interaction=nonstopmode -halt-on-error report.tex
+
+# results slides (viz/results): re-export the tables after `make analyze` or a planck run
+slides-data:
+	uv run python viz/results/build_data.py
+	node viz/results/test/smoke.js
 
 clean:
 	rm -rf results-quick .pytest_cache

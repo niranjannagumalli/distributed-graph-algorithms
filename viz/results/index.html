@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CC and Borůvka on Ray and Erlang: results</title>
+  <link rel="stylesheet" href="../vendor/reveal/reset.css">
+  <link rel="stylesheet" href="../vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="../css/theme.css">
+  <link rel="stylesheet" href="css/results.css">
+</head>
+<body>
+<div class="part-footer" id="part-footer"></div>
+<div class="reveal">
+<div class="slides">
+
+<!-- ═══════════════ Title ═══════════════ -->
+<section>
+  <div class="frame title-slide">
+    <div class="kicker">Results</div>
+    <h1>What happened when we ran it</h1>
+    <div class="sub">Connected components and Borůvka's MSF, on Ray and on Erlang, from 10³ to 10⁷ edges</div>
+    <div class="tiles">
+      <div class="tile"><div class="v" id="t-runs">1,752</div><div class="l">measured runs, every one checked against a sequential oracle</div></div>
+      <div class="tile"><div class="v">10⁷ <small>edges</small></div><div class="l">largest graph: 2.5 million vertices</div></div>
+      <div class="tile"><div class="v">64 <small>workers</small></div><div class="l">largest worker count, on a 144-thread server</div></div>
+      <div class="tile"><div class="v">2 <small>runtimes</small></div><div class="l">send exactly the same messages, so the gap between them is the runtime's own cost</div></div>
+    </div>
+    <p class="muted" style="margin-top:44px;font-size:19px"><code>←</code> <code>→</code> move through slides and reveal each finding. Hover any point or bar for its exact value. The buttons above a chart switch what it shows.</p>
+  </div>
+</section>
+
+<!-- ═══════════════ Setup ═══════════════ -->
+<section data-part="Setup">
+  <div class="frame">
+    <h2>Two machines, four kinds of graph</h2>
+    <div class="machines">
+      <div class="machine"><h3>Laptop</h3><div class="spec"><b>12</b> threads, 15 GB · graphs up to <b>10⁶</b> edges · <b>8</b> workers by default</div></div>
+      <div class="machine"><h3>Server ("planck")</h3><div class="spec"><b>144</b> threads on 2 sockets, 377 GB · up to <b>10⁷</b> edges and <b>64</b> workers · shared, not reserved</div></div>
+    </div>
+    <div class="families">
+      <div class="fam"><svg id="fam-er" viewBox="0 0 300 90"></svg><h4>Random (ER)</h4><p>Every edge equally likely. Small diameter, even degrees: the easy case.</p></div>
+      <div class="fam"><svg id="fam-grid" viewBox="0 0 300 90"></svg><h4>Grid</h4><p>Same number of edges, but very long paths: the diameter grows like √n.</p></div>
+      <div class="fam"><svg id="fam-skew" viewBox="0 0 300 90"></svg><h4>Skewed (R-MAT, BA)</h4><p>A few hubs hold a large share of the edges, like social or web graphs.</p></div>
+      <div class="fam"><svg id="fam-disc" viewBox="0 0 300 90"></svg><h4>Disconnected</h4><p>One big component plus thousands of small ones and isolated vertices.</p></div>
+    </div>
+    <p class="muted" style="margin-top:26px;font-size:20px">Every configuration: one discarded warm-up, then <b>3 measured runs</b>; charts show the median. <b>Algorithm time</b> excludes loading and partitioning, which are reported separately.</p>
+  </div>
+</section>
+
+<!-- ═══════════════ 1. Graph size ═══════════════ -->
+<section data-part="Graph size">
+  <div class="frame section-slide">
+    <div class="n">01</div>
+    <h1>Making the graph bigger</h1>
+    <div class="q">How many rounds does each algorithm need, and which runtime is faster, as the graph grows from <b>10³</b> to <b>10⁷</b> edges?</div>
+  </div>
+</section>
+
+<section data-part="Graph size" data-chart="rounds">
+  <div class="frame">
+    <div class="kicker">Connected components <span class="mach">same on both runtimes and machines</span></div>
+    <h2 class="rt">CC rounds follow the graph's diameter, not its size</h2>
+    <p class="what">One round = every vertex takes the smallest label among its neighbours. We count rounds until nothing changes.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="c-fam-er" style="border-color:#00a888"></i>Random (ER)</span><span class="k"><i style="border-color:#9887ef"></i>Grid</span><span class="k"><i class="dash c-mute"></i>grid diameter + 1</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Random graphs barely notice</h4><p><b>6 → 11 rounds</b> while the edges grow <b>10,000×</b>. Their diameter grows like log n.</p></div>
+        <div class="pt fragment" data-set='{"grid":true}'><h4>Grids explode</h4><p>About the same number of edges, but <b>45 → 141 → 447</b> rounds.</p></div>
+        <div class="pt fragment"><h4>Exactly the diameter, plus one</h4><p>A label needs one round per hop. The last round only confirms that nothing changed.</p></div>
+        <div class="so fragment"><span class="h">So</span>Long, thin graphs are the expensive case for label propagation, whatever their size.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Graph size" data-chart="phases">
+  <div class="frame">
+    <div class="kicker">Borůvka's MSF <span class="mach">same on both runtimes and machines</span></div>
+    <h2 class="rt">Borůvka needs far fewer phases than its worst case</h2>
+    <p class="what">In each phase every component grabs its cheapest outgoing edge. Theory allows up to <b>⌊log₂ n⌋</b> phases.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i style="border-color:#00a888"></i>Random (ER)</span><span class="k"><i style="border-color:#9887ef"></i>Grid</span><span class="k"><i class="dash c-mute"></i>worst case ⌊log₂ n⌋</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>9 phases where 21 are allowed</h4><p>At 2.5 million vertices the bound is 21. Each phase merges <b>many</b> components, not just pairs.</p></div>
+        <div class="pt fragment"><h4>But each phase is 10–14 supersteps</h4><p>Find the edge, agree on it, break ties, jump pointers, relabel. MSF runs <b>49–121 supersteps</b>; CC runs about 10.</p></div>
+        <div class="so fragment"><span class="h">So</span>MSF pays the per-superstep cost ten times more often than CC. That decides several results later on.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Graph size" data-chart="perstep">
+  <div class="frame">
+    <div class="kicker">Ray vs Erlang <span class="mach">random graphs, 8 workers</span></div>
+    <h2 class="rt">Small graphs: Erlang wins. Large graphs: Ray wins.</h2>
+    <p class="what">Time for one superstep. Both runtimes send <b>identical messages</b>, so the difference is the runtime itself.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="machine"><button data-val="laptop">Laptop</button><button data-val="planck">Server</button></span>
+          <div class="legend-row"><span class="k"><i class="c-ray"></i>Ray</span><span class="k"><i class="c-erl"></i>Erlang</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt fragment"><h4>Ray has a floor of 5–10 ms</h4><p>Every superstep is a round of actor calls. Erlang's floor is about <b>0.1 ms</b>, so small graphs run <b>60–90×</b> faster on Erlang.</p></div>
+        <div class="pt fragment"><h4>The lines cross near 10⁵ edges</h4><p>Above it, Ray's vectorised NumPy sweeps beat Erlang's per-item map lookups.</p></div>
+        <div class="pt fragment" data-set='{"machine":"planck"}'><h4>On the server, Ray gains more</h4><p>Its floor drops to 2–3 ms and the CC crossover moves down to 10⁴ edges. At 10⁷, Ray is <b>13×</b> faster on CC and <b>3.8×</b> on MSF.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Graph size" data-chart="prep">
+  <div class="frame">
+    <div class="kicker">Where the time goes <span class="mach">server, 8 workers</span></div>
+    <h2 class="rt">At 10⁷ edges, getting the graph in costs as much as solving it</h2>
+    <p class="what">One process reads the file, splits it, and ships each worker its part, before the algorithm starts.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="m"><button data-val="1000000">10⁶ edges</button><button data-val="10000000">10⁷ edges</button></span>
+          <div class="legend-row"><span class="k"><i class="sw" style="background:#4d5a65"></i>load file</span><span class="k"><i class="sw" style="background:#6b7882"></i>partition</span><span class="k"><i class="sw" style="background:#909ba3"></i>ship to workers</span><span class="k"><i class="sw c-ray"></i><i class="sw c-erl" style="margin-left:-6px"></i>algorithm</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt fragment" data-set='{"m":"10000000"}'><h4>Ray CC: 3.9 s of preparation, 1.1 s of work</h4><p>The algorithm itself is the small part.</p></div>
+        <div class="pt fragment"><h4>Erlang: 16 s before the first round</h4><p>Partitioning (6.1 s) and copying partitions into worker processes (8.3 s) dominate.</p></div>
+        <div class="so fragment"><span class="h">Next step</span>Let each worker read its own share of the file, instead of one process doing it all.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 2. Skew ═══════════════ -->
+<section data-part="Skewed graphs">
+  <div class="frame section-slide">
+    <div class="n">02</div>
+    <h1>Skewed graphs and load balance</h1>
+    <div class="q">When a few vertices hold most of the edges, does one worker end up doing most of the work? And <b>which way of splitting the graph</b> avoids that?</div>
+  </div>
+</section>
+
+<section data-part="Skewed graphs">
+  <div class="frame">
+    <div class="kicker">Four partitioners</div>
+    <h2 class="rt">Four ways to split a skewed graph over 8 workers</h2>
+    <p class="what">R-MAT puts its hubs at small vertex ids. Each scheme balances something different.</p>
+    <div class="parts">
+      <div class="part"><h3>hash</h3><p>Each vertex goes to a pseudo-random worker.</p><svg id="pp-hash" viewBox="0 0 300 240"></svg></div>
+      <div class="part"><h3>block</h3><p>Equal ranges of vertex ids.</p><svg id="pp-block" viewBox="0 0 300 240"></svg></div>
+      <div class="part"><h3>edge</h3><p>Id ranges cut so every worker stores the same number of edges.</p><svg id="pp-edge" viewBox="0 0 300 240"></svg></div>
+      <div class="part"><h3>edge-w</h3><p>Like <i>edge</i>, but each vertex also counts as <i>c</i> = 4 edges of work.</p><svg id="pp-edgew" viewBox="0 0 300 240"></svg></div>
+    </div>
+    <p class="muted" style="font-size:19px;margin-top:16px">What each of the 8 workers stores on R-MAT with 10⁶ edges, relative to the average (dashed line). <span style="display:inline-block;width:12px;height:12px;background:#7d8a94;border-radius:2px"></span> edges &nbsp;<span style="display:inline-block;width:12px;height:12px;border:1.5px solid #ebe7dc;border-radius:2px"></span> vertices</p>
+  </div>
+</section>
+
+<section data-part="Skewed graphs" data-chart="perworker">
+  <div class="frame">
+    <div class="kicker">Load balance <span class="mach">laptop · R-MAT, 10⁶ edges, 8 workers</span></div>
+    <h2 class="rt">The busiest worker sets the pace, so balance is what matters</h2>
+    <p class="what">Per worker, relative to the average: what it stores, and how long it computes. A bar at 1 is a fair share.</p>
+    <div class="rs wide">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="part"><button data-val="block">block</button><button data-val="edge">edge</button><button data-val="edge-w">edge-w</button><button data-val="hash">hash</button></span>
+          <span class="seg" data-key="impl"><button data-val="erlang">Erlang</button><button data-val="ray">Ray</button></span>
+          <span class="seg" data-key="algo"><button data-val="cc">CC</button><button data-val="msf">MSF</button></span>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>block: worker 0 gets the hubs</h4><p>It stores <b>3.4×</b> its share of edges and computes <b>2.5×</b> as long.</p></div>
+        <div class="pt fragment" data-set='{"part":"edge"}'><h4>edge: the problem moves</h4><p>Edges are now even, but the last worker owns <b>3.4×</b> the vertices, and CC also works per vertex.</p></div>
+        <div class="pt fragment" data-set='{"part":"edge-w"}'><h4>edge-w: count both</h4><p>A little edge imbalance buys back most of it: compute <b>1.11×</b>.</p></div>
+        <div class="pt fragment" data-set='{"part":"hash"}'><h4>hash: balanced by chance</h4><p>Hubs are scattered, so vertices and edges are both even. Still the best: <b>1.07×</b>.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Skewed graphs" data-chart="heat">
+  <div class="frame">
+    <div class="kicker">Load balance, every case <span class="mach">laptop · 10⁶ edges, 8 workers</span></div>
+    <h2 class="rt">Only skewed graphs with the wrong split are a problem</h2>
+    <p class="what">Busiest worker's compute time ÷ the average (1.0 = perfectly even). Darker = worse.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><span class="seg" data-key="impl"><button data-val="erlang">Erlang</button><button data-val="ray">Ray</button></span></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Hash is never the problem</h4><p>At most <b>1.17×</b>, even on R-MAT. No single hub holds anything near a worker's share of 2m/k edges.</p></div>
+        <div class="pt fragment"><h4>Block hurts only on skew</h4><p>On random graphs every scheme is the same. On R-MAT, block reaches <b>2.5×</b>.</p></div>
+        <div class="pt fragment" data-set='{"impl":"ray"}'><h4>Ray hides some of it</h4><p>NumPy's fixed cost per call dilutes the extra work at this size: block is 1.4–2.2× on Ray.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Skewed graphs" data-chart="vcost">
+  <div class="frame">
+    <div class="kicker">Tuning edge-w <span class="mach">laptop · R-MAT and BA, 10⁶ edges</span></div>
+    <h2 class="rt">A vertex is worth about 4 edges of work</h2>
+    <p class="what">edge-w weighs each vertex as its degree + <i>c</i>. We swept <i>c</i> over 8 cases (2 graphs × 2 algorithms × 2 runtimes).</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="c-ray" style="opacity:.6"></i>Ray cases</span><span class="k"><i class="c-erl" style="opacity:.6"></i>Erlang cases</span><span class="k"><i class="c-ink" style="border-top-width:5px"></i>geometric mean</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>c = 0 balances edges only</h4><p>Geometric mean <b>1.26×</b>: the vertex-heavy worker is too slow.</p></div>
+        <div class="pt fragment"><h4>Best at c = 4 to 8</h4><p><b>1.12×</b>, close to hash's 1.08×. One value suits both algorithms.</p></div>
+        <div class="pt fragment"><h4>Large c turns into block</h4><p>Vertices dominate the weight, and the hubs pile up again: <b>1.40×</b> at c = 32.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Skewed graphs" data-chart="skewtime">
+  <div class="frame">
+    <div class="kicker">Does balance make it faster? <span class="mach">laptop · 10⁶ edges, 8 workers</span></div>
+    <h2 class="rt">Better balance means faster runs, but only when compute dominates</h2>
+    <p class="what">Algorithm time relative to hash on the same graph. Up = slower than hash. Whiskers: fastest and slowest of 3 runs.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="graph"><button data-val="skew-rmat-1e6">R-MAT</button><button data-val="skew-ba-1e6">BA</button><button data-val="skew-er-1e6">Random (control)</button></span>
+          <div class="legend-row"><span class="k"><i class="sw" style="background:rgba(235,231,220,0.12)"></i>noise band (random graphs)</span><span class="k"><i class="c-mute" style="border-top-width:2px;border-top-style:solid"></i>1× = same as hash</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Erlang feels every bit of imbalance</h4><p>R-MAT CC: block <b>1.64×</b>, edge <b>1.37×</b>, edge-w <b>1.04×</b> the time of hash.</p></div>
+        <div class="pt fragment"><h4>Ray barely moves</h4><p>Its R-MAT CC takes about 0.07 s with every scheme. Fixed per-superstep actor costs, not balanced work, set its time.</p></div>
+        <div class="pt fragment" data-set='{"graph":"skew-er-1e6"}'><h4>Noise is about ±10%</h4><p>On random graphs all schemes balance equally, so this spread is measurement noise. Smaller differences mean nothing.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Skewed graphs" data-chart="blockscale">
+  <div class="frame">
+    <div class="kicker">Skew at 10× the size <span class="mach">laptop 10⁶ → server 10⁷ edges, block partitioning</span></div>
+    <h2 class="rt">At 10⁷ edges, Ray can no longer hide the imbalance</h2>
+    <p class="what">Busiest worker's compute ÷ average with block partitioning on R-MAT, at the two sizes.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="dot c-ink"></i>10⁶ edges (laptop)</span><span class="k"><i class="dot fill c-ink"></i>10⁷ edges (server)</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Erlang already followed the edges</h4><p>2.5× → 2.9×. Its compute is proportional to the edges it stores.</p></div>
+        <div class="pt fragment"><h4>Ray catches up to the edge imbalance</h4><p>1.4–2.2× → <b>3.2–3.5×</b>. With 10× more edges per NumPy call, fixed call costs no longer dilute it.</p></div>
+        <div class="so fragment"><span class="h">So</span>Block makes both runtimes <b>2.2–2.8×</b> slower at 10⁷ edges. Hash stays within 1.05× (Erlang) and 1.22× (Ray).</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 3. Disconnected ═══════════════ -->
+<section data-part="Disconnected graphs" data-chart="disc">
+  <div class="frame">
+    <div class="kicker">Disconnected graphs <span class="mach">laptop · up to 113,000 components, all correct</span></div>
+    <h2 class="rt">Rounds follow the longest path; phases follow the biggest component</h2>
+    <p class="what"><b>big only</b>: one random component, 100k vertices. <b>small only</b>: 5,000 small random components, 200 paths of 50 vertices, 10,000 isolated vertices. <b>both</b>: the two together.</p>
+    <div class="rs">
+      <div class="chart-col"><div class="ctrl"></div><div class="chart"></div></div>
+      <div class="interp">
+        <div class="pt lead"><h4>Expected: the big component decides</h4><p>It has 100,000 vertices; the small ones have at most 50.</p></div>
+        <div class="pt fragment"><h4>CC: wrong. The small paths decide.</h4><p>A 50-vertex path has a longer diameter than the big random component, so rounds jump from <b>9 to 50</b>.</p></div>
+        <div class="pt fragment"><h4>MSF: right. Size decides.</h4><p>Phases grow with the log of a component's size, not its diameter: <b>7</b> with the big component, <b>4</b> without.</p></div>
+        <div class="so fragment"><span class="h">Also</span>A component whose labels have settled sends no more messages.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 4. Delayed worker ═══════════════ -->
+<section data-part="Delayed worker">
+  <div class="frame section-slide">
+    <div class="n">03</div>
+    <h1>One slow worker</h1>
+    <div class="q">Worker 0 sleeps <b>d</b> ms at the start of every superstep. Since every superstep ends with a barrier, we expect the run to get <b>supersteps × d</b> slower.</div>
+  </div>
+</section>
+
+<section data-part="Delayed worker" data-chart="straggler">
+  <div class="frame">
+    <div class="kicker">Delayed worker <span class="mach">random graph, 10⁶ edges, 8 workers</span></div>
+    <h2 class="rt">A slow worker delays every superstep, unless there is slack</h2>
+    <p class="what">Extra run time against the delay added to worker 0. The dashed line is the prediction, supersteps × delay.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="machine"><button data-val="laptop">Laptop</button><button data-val="planck">Server</button></span>
+          <div class="legend-row"><span class="k"><i class="c-ray"></i>Ray</span><span class="k"><i class="c-erl"></i>Erlang</span><span class="k"><i class="dash c-mute"></i>prediction</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>MSF: the delay is added almost in full</h4><p>103 short supersteps, each waiting at the barrier: <b>82–92%</b> of the prediction.</p></div>
+        <div class="pt fragment"><h4>CC on the laptop: absorbed, even faster</h4><p>8 busy workers on 12 threads slow each other down. A sleeping worker frees a core for the others.</p></div>
+        <div class="pt fragment" data-set='{"machine":"planck"}'><h4>On 144 threads: as predicted</h4><p>No contention, so CC follows the line too. What is left is slack: other workers were still computing anyway.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Delayed worker" data-chart="stragglerpct">
+  <div class="frame">
+    <div class="kicker">Delayed worker, summarised <span class="mach">50 ms delay, 10⁶ edges</span></div>
+    <h2 class="rt">Without CPU contention, the prediction holds</h2>
+    <p class="what">Observed slowdown as a share of supersteps × delay. 100% = every superstep waited the full delay.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="dot c-ink"></i>laptop (12 threads)</span><span class="k"><i class="dot fill c-ink"></i>server (144 threads)</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Laptop CC was contention</h4><p>15% and −14% become <b>91%</b> and <b>68%</b> on the server.</p></div>
+        <div class="pt fragment"><h4>The rest is slack</h4><p>A late worker holds the barrier only if it finishes last. Erlang CC computes ~100 ms per superstep with some imbalance, so part of each 50 ms disappears.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 5. Workers ═══════════════ -->
+<section data-part="More workers">
+  <div class="frame section-slide">
+    <div class="n">04</div>
+    <h1>More workers</h1>
+    <div class="q">Does splitting the same graph over more workers make it faster? First on the 12-thread laptop, then up to <b>64 workers</b> on the server.</div>
+  </div>
+</section>
+
+<section data-part="More workers" data-chart="workers">
+  <div class="frame">
+    <div class="kicker">Worker scaling <span class="mach">laptop · 10⁶ edges</span></div>
+    <h2 class="rt">On a laptop, more workers often make it slower</h2>
+    <p class="what">Speed-up over a single worker. Above 1 = faster; the dashed line is perfect scaling.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="graph"><button data-val="skew-rmat-1e6">R-MAT</button><button data-val="er-1e6">Random</button></span>
+          <div class="legend-row"><span class="k"><i class="c-ray"></i>Ray</span><span class="k"><i class="c-erl"></i>Erlang</span><span class="k"><i class="dash c-mute"></i>perfect</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Erlang scales on R-MAT</h4><p>MSF <b>3.3×</b> and CC <b>3.1×</b> faster with 8 workers: real parallel processes.</p></div>
+        <div class="pt fragment"><h4>Ray: one worker is often fastest</h4><p>CC is a few vectorised NumPy calls (0.12 s on random 10⁶). More actors only add per-superstep overhead.</p></div>
+        <div class="pt fragment" data-set='{"graph":"er-1e6"}'><h4>Random graphs cut most edges</h4><p>With k workers, a fraction 1 − 1/k of edges cross workers. CC bytes grow <b>22 → 99 MB</b>, and Erlang CC gets slower.</p></div>
+        <div class="so fragment"><span class="h">Rule of thumb</span>Distribute only when each worker's compute clearly exceeds the per-superstep cost: <b>~0.1 ms</b> Erlang, <b>5–10 ms</b> Ray.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="More workers" data-chart="scale">
+  <div class="frame">
+    <div class="kicker">Worker scaling <span class="mach">server · 10⁷ edges, up to 64 workers</span></div>
+    <h2 class="rt">With 144 threads, Ray MSF reaches 15× before coordination wins</h2>
+    <p class="what">Speed-up over a single worker on the same machine. The dashed line is perfect scaling.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl">
+          <span class="seg" data-key="graph"><button data-val="er-1e7">Random</button><button data-val="skew-rmat-1e7">R-MAT</button></span>
+          <div class="legend-row"><span class="k"><i class="c-ray"></i>Ray</span><span class="k"><i class="c-erl"></i>Erlang</span><span class="k"><i class="dash c-mute"></i>perfect</span></div>
+        </div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Ray MSF: nearly perfect up to 8</h4><p><b>7.9×</b> at 8 workers, <b>15.2×</b> at 32, then slower at 64.</p></div>
+        <div class="pt fragment"><h4>Erlang keeps going, more slowly</h4><p>MSF <b>6.8×</b> at 64 workers on random graphs; R-MAT CC 9.4×.</p></div>
+        <div class="pt fragment"><h4>Ray CC: too short to scale</h4><p>Only 11 supersteps of ~0.1 s each. Its single-worker baseline was also inflated by a memory-placement effect (last section).</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="More workers" data-chart="overhead">
+  <div class="frame">
+    <div class="kicker">Why scaling stops <span class="mach">server · random graph, 10⁷ edges, MSF</span></div>
+    <h2 class="rt">Ray is limited by coordination, Erlang by message handling</h2>
+    <p class="what">Left: per superstep, time the busiest worker is <b>not</b> computing. Right: total data sent between workers.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="c-ray"></i>Ray</span><span class="k"><i class="c-erl"></i>Erlang</span><span class="k"><i class="c-ink"></i>both (identical messages)</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>Ray: overhead triples</h4><p><b>7 → 21 ms</b> per superstep from 8 to 64 workers: up to k(k−1) actor calls each time. At 64 workers it is 2.6 s of the 4.5 s total.</p></div>
+        <div class="pt fragment"><h4>Erlang: overhead stays flat</h4><p>14–18 ms throughout. But the data doubles, and every received item costs a map lookup, so compute only halves while k grows 8×.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 6. Two nodes, NUMA ═══════════════ -->
+<section data-part="Two nodes">
+  <div class="frame section-slide">
+    <div class="n">05</div>
+    <h1>Two nodes, on one machine</h1>
+    <div class="q">We had no cluster. So we pinned two runtime instances to the server's two CPU sockets and spread the workers over both: about <b>half of all messages cross a process boundary</b>.</div>
+  </div>
+</section>
+
+<section data-part="Two nodes" data-chart="nodes">
+  <div class="frame">
+    <div class="kicker">Two nodes vs one <span class="mach">server · 16 and 32 workers</span></div>
+    <h2 class="rt">Two pinned "nodes" were faster than one, every time</h2>
+    <p class="what">Run time with two socket-pinned instances ÷ one unpinned instance, same workers, same messages. Left of 1 = two nodes faster.</p>
+    <div class="rs">
+      <div class="chart-col">
+        <div class="ctrl"><div class="legend-row"><span class="k"><i class="dot c-ray"></i><i class="dot c-erl" style="margin-left:-4px"></i>16 workers</span><span class="k"><i class="dot fill c-ray"></i><i class="dot fill c-erl" style="margin-left:-4px"></i>32 workers</span></div></div>
+        <div class="chart"></div>
+      </div>
+      <div class="interp">
+        <div class="pt lead"><h4>All 24 cases faster: 0.59–0.98×</h4><p>Crossing the boundary costs only a memory copy over loopback.</p></div>
+        <div class="pt fragment"><h4>Memory locality wins</h4><p>Pinned, every worker's memory sits on its own socket. Unpinned, a worker may run on one socket while its data lives on the other.</p></div>
+        <div class="so fragment"><span class="h">Not a network test</span>On a real 10 Gb/s link, random 10⁷ CC with 32 workers would move ~0.9 GB across, about 0.7 s: small for Erlang (6 s), but as long as Ray's whole run (1.2 s).</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="Two nodes" data-chart="numa">
+  <div class="frame">
+    <div class="kicker">A surprise <span class="mach">server · Ray CC, random 10⁷ edges, 1 worker</span></div>
+    <h2 class="rt">The same single-worker run took 1.1 s or 3.5 s</h2>
+    <p class="what">No messages at all, same computation. We repeated it 8 times free to run anywhere, and 8 times pinned to socket 0.</p>
+    <div class="rs">
+      <div class="chart-col"><div class="ctrl"></div><div class="chart"></div></div>
+      <div class="interp">
+        <div class="pt lead"><h4>Unpinned: 2 of 8 runs are 3× slower</h4><p>Their memory likely ended up on the other socket. CC's random label lookups wait on memory.</p></div>
+        <div class="pt fragment"><h4>Pinned: all 8 fast</h4><p>CPU and memory on the same socket: 1.12–1.21 s.</p></div>
+        <div class="so fragment"><span class="h">Lesson</span>On multi-socket machines, pin processes or run more than 3 repeats. Ray CC's speed-ups on random 10⁷ are overstated: against the fast run, at most 1.5×.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ Summary ═══════════════ -->
+<section data-part="Summary">
+  <div class="frame">
+    <h2 class="rt">What we expected, and what we found</h2>
+    <div class="verdicts">
+      <div class="vrow"><div class="e">Graph size<small>rounds and phases</small></div><div><span class="chip yes">✓ Confirmed</span></div><div class="o">CC rounds = diameter + 1. Borůvka needs 4–9 phases, far below ⌊log₂ n⌋.</div></div>
+      <div class="vrow"><div class="e">Ray vs Erlang<small>per-message cost</small></div><div><span class="chip yes">✓ Confirmed</span></div><div class="o">Erlang wins small graphs (0.1 ms vs 5–10 ms per superstep); Ray wins from about 10⁵ edges, by 13× on CC at 10⁷.</div></div>
+      <div class="vrow"><div class="e">Skewed degrees<small>hash overloads hub owners</small></div><div><span class="chip half">½ Wrong scheme</span></div><div class="o">Hash stays even. Block partitioning is what overloads one worker (2.5–3.5×). Balancing edges and vertices (edge-w) fixes most of it.</div></div>
+      <div class="vrow"><div class="e">Disconnected<small>biggest component decides</small></div><div><span class="chip half">½ Half right</span></div><div class="o">True for Borůvka phases. CC rounds follow the component with the longest diameter, which can be a small one.</div></div>
+      <div class="vrow"><div class="e">Delayed worker<small>delay added every round</small></div><div><span class="chip yes">✓ Confirmed</span></div><div class="o">68–99% of supersteps × delay on the server. Slack between workers absorbs the rest.</div></div>
+      <div class="vrow"><div class="e">Two nodes<small>crossing machines costs</small></div><div><span class="chip na">— Not measurable</span></div><div class="o">On one machine, two pinned nodes were faster. A real network still needs a real cluster.</div></div>
+    </div>
+  </div>
+</section>
+
+</div>
+</div>
+
+<script src="../vendor/reveal/reveal.js"></script>
+<script src="js/data.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/deck.js"></script>
+</body>
+</html>

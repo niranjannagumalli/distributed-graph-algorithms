@@ -18,6 +18,7 @@ Every output is checked against a sequential oracle (union-find / Kruskal).
 | [docs/rce.md](docs/rce.md) | runs at scale: the large-machine setup we used, two-node emulation, real multi-node clusters |
 | [docs/report/report.pdf](docs/report/report.pdf) | final report with the results |
 | [viz/](viz/README.md) | interactive lecture slides for both algorithms |
+| [viz/results/](viz/README.md#results-deck) | interactive slides of the benchmark results |
 
 ## Quick start
 
